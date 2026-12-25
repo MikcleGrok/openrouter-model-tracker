@@ -1,0 +1,40 @@
+{
+ "metadata": {
+  "benchmark": "GPQA Diamond",
+  "slug": "gpqa",
+  "updated": "2026-09-01",
+  "total_models": 4,
+  "models": [
+   "anthropic/claude-opus-4-8",
+   "anthropic/claude-fable-5-1",
+   "grok/grok-4.6",
+   "google/gemini-3.1-pro-preview"
+  ]
+ },
+ "tasks": {
+  "overall": {
+   "anthropic/claude-opus-4-8": {
+    "accuracy": 92.424,
+    "provider": "Anthropic"
+   },
+   "anthropic/claude-fable-5-1": {
+    "accuracy": 93.434,
+    "provider": "Anthropic"
+   },
+   "grok/grok-4.6": {
+    "accuracy": 94.697,
+    "provider": "SpaceXAI"
+   },
+   "google/gemini-3.1-pro-preview": {
+    "accuracy": 95,
+    "provider": "Google"
+   }
+  },
+  "physics": {
+   "anthropic/claude-opus-4-8": {
+    "accuracy": 88.1,
+    "provider": "Anthropic"
+   }
+  }
+ }
+}

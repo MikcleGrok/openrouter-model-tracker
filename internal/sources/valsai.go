@@ -5,16 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"net/url"
 	"regexp"
 	"sort"
-	"strings"
 
 	"github.com/sboborikin/openrouter-model-tracker/internal/httpcache"
 )
 
 // ValsSWEBenchURL is the vals.ai SWE-bench leaderboard. The page is built with
-// Astro and has no JSON API: the leaderboard data lives in the props attribute
-// of the <astro-island> whose component-url names BenchmarkView.
+// Astro and carries no numbers itself: the props of one <astro-island> name, in
+// benchmarkViewUrl, the static JSON asset the leaderboard is rendered from.
 var ValsSWEBenchURL = "https://www.vals.ai/benchmarks/swebench"
 
 var (
@@ -54,75 +54,87 @@ func unwrapAstro(v any) any {
 	return v
 }
 
-// benchmarkProps extracts and un-wraps the BenchmarkView props of an Astro page.
-func benchmarkProps(page []byte) ([]byte, error) {
-	escaped := ""
+// benchmarkViewURL finds the leaderboard's JSON asset in the island props and
+// resolves it against the page. An asset on another host is refused.
+func benchmarkViewURL(pageURL string, page []byte) (string, error) {
 	for _, tag := range astroIslandRe.FindAllString(string(page), -1) {
-		if !strings.Contains(tag, "BenchmarkView") {
+		m := astroPropsRe.FindStringSubmatch(tag)
+		if m == nil {
 			continue
 		}
-		if m := astroPropsRe.FindStringSubmatch(tag); m != nil {
-			escaped = m[1]
-			break
+		var raw any
+		if err := json.Unmarshal([]byte(html.UnescapeString(m[1])), &raw); err != nil {
+			continue
 		}
+		props, _ := unwrapAstro(raw).(map[string]any)
+		ref, _ := props["benchmarkViewUrl"].(string)
+		if ref == "" {
+			continue
+		}
+		base, err := url.Parse(pageURL)
+		if err != nil {
+			return "", fmt.Errorf("parse page URL: %w", err)
+		}
+		asset, err := base.Parse(ref)
+		if err != nil {
+			return "", fmt.Errorf("parse benchmarkViewUrl %q: %w", ref, err)
+		}
+		if asset.Host != base.Host {
+			return "", fmt.Errorf("benchmarkViewUrl %q points at another host", ref)
+		}
+		return asset.String(), nil
 	}
-	if escaped == "" {
-		return nil, fmt.Errorf("no <astro-island> with a BenchmarkView component-url and a props attribute")
-	}
-	var raw any
-	if err := json.Unmarshal([]byte(html.UnescapeString(escaped)), &raw); err != nil {
-		return nil, fmt.Errorf("decode props: %w", err)
-	}
-	plain, err := json.Marshal(unwrapAstro(raw))
-	if err != nil {
-		return nil, fmt.Errorf("re-encode unwrapped props: %w", err)
-	}
-	return plain, nil
+	return "", fmt.Errorf("no <astro-island> with a benchmarkViewUrl prop")
 }
 
-// valsPage is the shape every vals.ai benchmark page shares — the site
-// renders each benchmark with the same BenchmarkView component, so both
-// vals.ai sources here decode into this one struct.
-type valsPage struct {
-	BenchmarkView struct {
-		Default struct {
-			Metadata struct {
-				// Benchmark and Slug name the leaderboard the page is
-				// actually showing. FetchValsGPQA checks Slug before it
-				// reads a single number: two vals.ai benchmarks differ only
-				// by one path segment, so a redirect or a renamed slug would
-				// otherwise feed another experiment's percentages into the
-				// general-reasoning column, and a percentage from the wrong
-				// benchmark is indistinguishable from a right one by value.
-				Benchmark string `json:"benchmark"`
-				Slug      string `json:"slug"`
-				Updated   string `json:"updated"`
-			} `json:"metadata"`
-			Tasks map[string]map[string]struct {
-				Accuracy float64 `json:"accuracy"`
-				Provider string  `json:"provider"`
-			} `json:"tasks"`
-		} `json:"default"`
-	} `json:"benchmarkView"`
+// valsBenchmark is the JSON asset every vals.ai benchmark page is rendered from.
+type valsBenchmark struct {
+	Metadata struct {
+		// Benchmark and Slug name the leaderboard the data belongs to.
+		// FetchValsGPQA checks Slug before it reads a single number: two
+		// vals.ai benchmarks differ only by one path segment, so a redirect
+		// or a renamed slug would otherwise feed another experiment's
+		// percentages into the general-reasoning column.
+		Benchmark string `json:"benchmark"`
+		Slug      string `json:"slug"`
+		Updated   string `json:"updated"`
+	} `json:"metadata"`
+	Tasks map[string]map[string]struct {
+		Accuracy float64 `json:"accuracy"`
+		Provider string  `json:"provider"`
+	} `json:"tasks"`
+}
+
+// fetchValsBenchmark reads a benchmark page and then the JSON asset it names.
+func fetchValsBenchmark(ctx context.Context, c *httpcache.Client, pageURL string) (valsBenchmark, error) {
+	var data valsBenchmark
+	page, err := c.Get(ctx, pageURL)
+	if err != nil {
+		return data, fmt.Errorf("fetch: %w", err)
+	}
+	assetURL, err := benchmarkViewURL(pageURL, page)
+	if err != nil {
+		return data, fmt.Errorf("%s: %w", pageURL, err)
+	}
+	body, err := c.Get(ctx, assetURL)
+	if err != nil {
+		return data, fmt.Errorf("fetch: %w", err)
+	}
+	if err := json.Unmarshal(body, &data); err != nil {
+		return data, fmt.Errorf("%s: decode benchmark data: %w", assetURL, err)
+	}
+	return data, nil
 }
 
 // FetchValsSWEBench returns one row per tracked slug present in
-// benchmarkView.default.tasks.overall. names maps a slug to the exact model key
+// tasks.overall. names maps a slug to the exact model key
 // vals.ai uses, e.g. "anthropic/claude-opus-5".
 func FetchValsSWEBench(ctx context.Context, c *httpcache.Client, names map[string]string) ([]ScoreRow, error) {
-	body, err := c.Get(ctx, ValsSWEBenchURL)
+	data, err := fetchValsBenchmark(ctx, c, ValsSWEBenchURL)
 	if err != nil {
-		return nil, fmt.Errorf("valsai: fetch: %w", err)
+		return nil, fmt.Errorf("valsai: %w", err)
 	}
-	plain, err := benchmarkProps(body)
-	if err != nil {
-		return nil, fmt.Errorf("valsai: %s: %w", ValsSWEBenchURL, err)
-	}
-	var page valsPage
-	if err := json.Unmarshal(plain, &page); err != nil {
-		return nil, fmt.Errorf("valsai: decode benchmarkView: %w", err)
-	}
-	overall, ok := page.BenchmarkView.Default.Tasks["overall"]
+	overall, ok := data.Tasks["overall"]
 	if !ok {
 		return nil, fmt.Errorf("valsai: %s: tasks.overall is missing", ValsSWEBenchURL)
 	}
@@ -142,7 +154,7 @@ func FetchValsSWEBench(ctx context.Context, c *httpcache.Client, names map[strin
 			Unit:               "%",
 			VariantMeasured:    key,
 			SourceURL:          ValsSWEBenchURL,
-			Checked:            page.BenchmarkView.Default.Metadata.Updated,
+			Checked:            data.Metadata.Updated,
 			Provider:           entry.Provider,
 		})
 	}

@@ -7,9 +7,9 @@ import (
 )
 
 func TestFetchValsGPQA(t *testing.T) {
-	srv, c := serveFixture(t, "testdata/vals-gpqa.html")
+	srv, c := serveVals(t, "testdata/vals-gpqa.html", "testdata/benchmark_view_gpqa.json")
 	old := ValsGPQAURL
-	ValsGPQAURL = srv.URL
+	ValsGPQAURL = srv.URL + "/"
 	t.Cleanup(func() { ValsGPQAURL = old })
 
 	rows, err := FetchValsGPQA(context.Background(), c, map[string]string{
@@ -43,8 +43,8 @@ func TestFetchValsGPQA(t *testing.T) {
 	if opus.Checked != "2026-09-01" {
 		t.Errorf("opus.Checked = %q, want metadata.updated", opus.Checked)
 	}
-	if opus.SourceURL != srv.URL {
-		t.Errorf("opus.SourceURL = %q, want %q", opus.SourceURL, srv.URL)
+	if opus.SourceURL != srv.URL+"/" {
+		t.Errorf("opus.SourceURL = %q, want %q", opus.SourceURL, srv.URL+"/")
 	}
 	if opus.Provider != "Anthropic" {
 		t.Errorf("opus.Provider = %q, want the leaderboard's own provider", opus.Provider)
@@ -75,9 +75,9 @@ func TestFetchValsGPQA(t *testing.T) {
 // would otherwise hand SWE-bench percentages to the GPQA column, where they
 // would look entirely plausible.
 func TestFetchValsGPQARefusesAnotherBenchmarksPage(t *testing.T) {
-	srv, c := serveFixture(t, "testdata/valsai.html") // a real BenchmarkView page, but slug "swebench"
+	srv, c := serveVals(t, "testdata/valsai.html", "testdata/benchmark_view_swebench.json") // a real BenchmarkView page, but slug "swebench"
 	old := ValsGPQAURL
-	ValsGPQAURL = srv.URL
+	ValsGPQAURL = srv.URL + "/"
 	t.Cleanup(func() { ValsGPQAURL = old })
 
 	rows, err := FetchValsGPQA(context.Background(), c, map[string]string{"openai/gpt-5.6-luna": "openai/gpt-5.6-luna"})

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Future release changes will be documented here.
+- Vals SWE-bench and GPQA Diamond scores update again: vals.ai moved the leaderboard numbers out of the page into a JSON file that the page names, and they are read from there.
 
 ## [1.25.0]
 
@@ -175,7 +175,7 @@
 
 ## [Unreleased]
 
-- Future release changes will be documented here.
+- Vals SWE-bench and GPQA Diamond scores update again: vals.ai moved the leaderboard numbers out of the page into a JSON file that the page names, and they are read from there.
 
 ## [1.16.11]
 
