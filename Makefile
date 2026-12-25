@@ -4,8 +4,10 @@ BINARY := $(ROOT)bin/openrouter
 TARGET ?= ./cmd/openrouter
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
+COMPLETIONDIR ?= $(PREFIX)/share/bash-completion/completions
 INSTALL_PATH := $(BINDIR)/openrouter
 ALIAS_PATH := $(BINDIR)/omt
+COMPLETION_PATH := $(COMPLETIONDIR)/openrouter
 DATA_DIR := $(ROOT)
 OUTPUT := $(ROOT)docs/openrouter-model-comparison.md
 EVIDENCE_DIR := $(ROOT).release
@@ -234,19 +236,21 @@ check-package:
 	@printf '%s\n' 'NO-OP: package and formula templates are maintained outside this checkout.'
 
 install reinstall upgrade: check-install-paths check-version
-	@set -eu; temp_dir="$$(mktemp -d "$${TMPDIR:-/tmp}/openrouter-install-build.XXXXXX")"; trap 'rm -rf "$$temp_dir"' EXIT HUP INT TERM; temp_binary="$$temp_dir/openrouter"; cd "$(ROOT)" && $(GO) build -trimpath -ldflags "-X main.version=$(VERSION)" -o "$$temp_binary" "$(TARGET)"; "$(ROOT)scripts/install.sh" install "$$temp_binary" "$(INSTALL_PATH)" "$(VERSION)" "$(ALIAS_PATH)"
+	@set -eu; temp_dir="$$(mktemp -d "$${TMPDIR:-/tmp}/openrouter-install-build.XXXXXX")"; trap 'rm -rf "$$temp_dir"' EXIT HUP INT TERM; temp_binary="$$temp_dir/openrouter"; temp_completion="$$temp_dir/openrouter.completion"; cd "$(ROOT)" && $(GO) build -trimpath -ldflags "-X main.version=$(VERSION)" -o "$$temp_binary" "$(TARGET)"; "$$temp_binary" completion bash > "$$temp_completion"; "$(ROOT)scripts/install.sh" install "$$temp_binary" "$(INSTALL_PATH)" "$(VERSION)" "$(ALIAS_PATH)" "$$temp_completion" "$(COMPLETION_PATH)"
 
 check-install-paths:
 	@test -n "$(PREFIX)" || { printf '%s\n' 'PREFIX must not be empty'; exit 2; }
 	@case "$(PREFIX)" in /*) ;; *) printf '%s\n' 'PREFIX must be an absolute path: $(PREFIX)' >&2; exit 2 ;; esac
 	@test -n "$(BINDIR)" || { printf '%s\n' 'BINDIR must not be empty'; exit 2; }
 	@case "$(BINDIR)" in /*) ;; *) printf '%s\n' 'BINDIR must be an absolute path: $(BINDIR)' >&2; exit 2 ;; esac
+	@test -n "$(COMPLETIONDIR)" || { printf '%s\n' 'COMPLETIONDIR must not be empty'; exit 2; }
+	@case "$(COMPLETIONDIR)" in /*) ;; *) printf '%s\n' 'COMPLETIONDIR must be an absolute path: $(COMPLETIONDIR)' >&2; exit 2 ;; esac
 
 uninstall: check-install-paths
-	@$(ROOT)scripts/install.sh uninstall "$(INSTALL_PATH)" "$(ALIAS_PATH)"
+	@$(ROOT)scripts/install.sh uninstall "$(INSTALL_PATH)" "$(ALIAS_PATH)" "$(COMPLETION_PATH)"
 
 verify-install: install
-	@set -eu; test -L "$(ALIAS_PATH)"; test "$$(readlink "$(ALIAS_PATH)")" = "$(INSTALL_PATH)"; for installed in "$(INSTALL_PATH)" "$(ALIAS_PATH)"; do test -x "$$installed"; actual="$$("$$installed" --version)"; test "$$actual" = "openrouter version $(VERSION)"; actual="$$("$$installed" version)"; test "$$actual" = "openrouter $(VERSION)"; "$$installed" --help >/dev/null; done; printf '%s\n' 'Verified installed CLI pair: $(INSTALL_PATH), $(ALIAS_PATH) (VERSION=$(VERSION))'
+	@set -eu; normalize_directory() { path=$$1; probe=$$path; suffix=; while ! test -e "$$probe" && ! test -L "$$probe"; do suffix="/$${probe##*/}$$suffix"; probe=$${probe%/*}; test -n "$$probe" || probe=/; done; resolved="$$(cd -P "$$probe" && pwd -P)"; printf '%s%s\n' "$$resolved" "$$suffix"; }; bindir="$$(normalize_directory "$(BINDIR)")"; completiondir="$$(normalize_directory "$(COMPLETIONDIR)")"; install_path="$$bindir/openrouter"; alias_path="$$bindir/omt"; completion_path="$$completiondir/openrouter"; verify_completion_marker() { marker=$$1; file=$$2; target=$$3; destination=$$4; test -f "$$marker"; test "$$(stat -c '%a' "$$marker" 2>/dev/null || stat -f '%Lp' "$$marker")" = 600; test "$$(sed -n '1p' "$$marker")" = openrouter-completion-marker-v1; test "$$(sed -n '2p' "$$marker")" = identifier=openrouter-model-tracker; test "$$(sed -n '3p' "$$marker")" = "destination=$$destination"; checksum="$$(sed -n '4p' "$$marker")"; checksum="$${checksum#checksum=}"; actual="$$(shasum -a 256 "$$file")"; actual="$${actual%% *}"; test "$$actual" = "$$checksum"; test "$$(sed -n '5p' "$$marker")" = "target=$$target"; }; test -L "$$alias_path"; test "$$(readlink "$$alias_path")" = "$$install_path"; for installed in "$$install_path" "$$alias_path"; do test -x "$$installed"; actual="$$("$$installed" --version)"; test "$$actual" = "openrouter version $(VERSION)"; actual="$$("$$installed" version)"; test "$$actual" = "openrouter $(VERSION)"; "$$installed" --help >/dev/null; done; test -s "$$completion_path"; verify_completion_marker "$$completion_path.openrouter-owner" "$$completion_path" "$$completion_path" "$$completion_path"; for completion_alias in omt openrouter-model-tracker; do completion_alias_path="$$completiondir/$$completion_alias"; test -L "$$completion_alias_path"; test "$$(readlink "$$completion_alias_path")" = openrouter; verify_completion_marker "$$completion_alias_path.openrouter-owner" "$$completion_path" openrouter "$$completion_alias_path"; done; printf '%s\n' 'Verified installed CLI and Bash completion set (VERSION=$(VERSION))'
 
 install-smoke:
 	@GO="$(GO)" $(ROOT)scripts/install_test.sh
@@ -331,22 +335,23 @@ whats-new:
 release-local local-release: check-tag fmt-check test-all vet security secrets-check check-docs
 	@set -eu; \
 		version='$(VERSION)'; tag='$(TAG_VERSION)'; commit="$$(git -C '$(ROOT)' rev-parse HEAD)"; out='$(LOCAL_RELEASE_DIR)/'"$$version"; \
-		rm -rf "$$out"; mkdir -p "$$out/artifacts"; artifacts_json=''; first=1; \
+		rm -rf "$$out"; mkdir -p "$$out/artifacts"; temp_dir="$$(mktemp -d "$${TMPDIR:-/tmp}/openrouter-release.XXXXXX")"; release_success=no; trap 'status=$$?; rm -rf "$$temp_dir"; test "$$release_success" = yes || rm -rf "$$out"; exit "$$status"' EXIT HUP INT TERM; host_binary="$$temp_dir/openrouter"; completion_source="$$temp_dir/openrouter.completion"; $(GO) build -trimpath -ldflags "-X main.version=$$version" -o "$$host_binary" '$(ROOT)cmd/openrouter'; "$$host_binary" completion bash > "$$completion_source"; test -s "$$completion_source"; artifacts_json=''; first=1; \
 		for platform in $(LOCAL_RELEASE_PLATFORMS); do \
 		os="$${platform%/*}"; arch="$${platform#*/}"; name="openrouter-$$version-$$os-$$arch"; \
-		GOOS="$$os" GOARCH="$$arch" CGO_ENABLED=0 $(GO) build -trimpath -ldflags "-X main.version=$$version" -o "$$out/$$name" '$(ROOT)cmd/openrouter'; \
-		chmod 0755 "$$out/$$name"; \
-		touch -t 197001010000 "$$out/$$name"; \
-		package="$$out/package-$$name"; mkdir -p "$$package/scripts"; \
-		mv "$$out/$$name" "$$package/$$name"; \
+		GOOS="$$os" GOARCH="$$arch" CGO_ENABLED=0 $(GO) build -trimpath -ldflags "-X main.version=$$version" -o "$$temp_dir/$$name" '$(ROOT)cmd/openrouter'; \
+		chmod 0755 "$$temp_dir/$$name"; \
+		touch -t 197001010000 "$$temp_dir/$$name"; \
+		package="$$temp_dir/package-$$name"; mkdir -p "$$package/scripts" "$$package/share/bash-completion/completions"; \
+		mv "$$temp_dir/$$name" "$$package/$$name"; \
+		cp "$$completion_source" "$$package/share/bash-completion/completions/openrouter"; \
 		cp '$(ROOT)scripts/cron-refresh.sh' '$(ROOT)scripts/launchd-refresh.sh' "$$package/scripts/"; \
-		chmod 0755 "$$package/$$name" "$$package/scripts/cron-refresh.sh" "$$package/scripts/launchd-refresh.sh"; \
-		tar -C "$$package" --format=ustar --mtime='1970-01-01 00:00:00 UTC' --owner=0 --group=0 --numeric-owner -czf "$$out/artifacts/$$name.tar.gz" "$$name" scripts/cron-refresh.sh scripts/launchd-refresh.sh; \
-		tar -tzf "$$out/artifacts/$$name.tar.gz" | grep -Fqx "$$name"; \
-		tar -tzf "$$out/artifacts/$$name.tar.gz" | grep -Fqx 'scripts/cron-refresh.sh'; \
-		tar -tzf "$$out/artifacts/$$name.tar.gz" | grep -Fqx 'scripts/launchd-refresh.sh'; \
-		! tar -tzf "$$out/artifacts/$$name.tar.gz" | grep -Fq 'launchd-refresh_test.sh'; \
-		test "$$(tar -tvzf "$$out/artifacts/$$name.tar.gz" | awk '$$NF == "scripts/launchd-refresh.sh" {print $$1}')" = '-rwxr-xr-x'; \
+		chmod 0755 "$$package/$$name" "$$package/scripts/cron-refresh.sh" "$$package/scripts/launchd-refresh.sh"; chmod 0644 "$$package/share/bash-completion/completions/openrouter"; \
+		tar -C "$$package" --format=ustar --mtime='1970-01-01 00:00:00 UTC' --owner=0 --group=0 --numeric-owner -czf "$$out/artifacts/$$name.tar.gz" "$$name" scripts/cron-refresh.sh scripts/launchd-refresh.sh share/bash-completion/completions/openrouter; \
+		archive_list="$$temp_dir/$$name.list"; if ! tar -tzf "$$out/artifacts/$$name.tar.gz" > "$$archive_list"; then exit 1; fi; \
+		grep -Fqx "$$name" "$$archive_list"; grep -Fqx 'scripts/cron-refresh.sh' "$$archive_list"; grep -Fqx 'scripts/launchd-refresh.sh' "$$archive_list"; grep -Fqx 'share/bash-completion/completions/openrouter' "$$archive_list"; \
+		completion_dump="$$temp_dir/$$name.completion"; if ! tar -xOf "$$out/artifacts/$$name.tar.gz" share/bash-completion/completions/openrouter > "$$completion_dump"; then exit 1; fi; \
+		grep -Eq 'complete( -o default)? -F __start_openrouter openrouter$$' "$$completion_dump"; grep -Eq 'complete( -o default)? -o nospace -F __start_openrouter omt$$' "$$completion_dump"; grep -Eq 'complete( -o default)? -o nospace -F __start_openrouter openrouter-model-tracker$$' "$$completion_dump"; \
+		if grep -Fq 'launchd-refresh_test.sh' "$$archive_list"; then exit 1; fi; archive_listing="$$temp_dir/$$name.verbose"; if ! tar -tvzf "$$out/artifacts/$$name.tar.gz" > "$$archive_listing"; then exit 1; fi; test "$$(awk '$$NF == "scripts/launchd-refresh.sh" {print $$1}' "$$archive_listing")" = '-rwxr-xr-x'; \
 		digest="$$(shasum -a 256 "$$out/artifacts/$$name.tar.gz")" || exit $$?; digest="$${digest%% *}"; \
 		printf '%s  %s\n' "$$digest" "artifacts/$$name.tar.gz" >> "$$out/SHA256SUMS"; \
 		if test "$$first" -eq 0; then artifacts_json="$$artifacts_json,"; fi; first=0; \
@@ -355,7 +360,7 @@ release-local local-release: check-tag fmt-check test-all vet security secrets-c
 	done; \
 		awk -v version="$$version" 'BEGIN { found=0; notes=0 } /^## / { if (found) exit; if ($$0 == "## [" version "]") found=1 } found { print; if ($$0 ~ /^- /) notes=1 } END { exit !(found && notes) }' '$(ROOT)CHANGELOG.md' > "$$out/RELEASE_NOTES.md"; \
 	printf '{"schema":"openrouter-model-tracker/local-release-v1","version":"%s","tag":"%s","commit":"%s","built_at":"%s","artifacts":[%s]}\n' "$$version" "$$tag" "$$commit" '$(LOCAL_RELEASE_BUILT_AT)' "$$artifacts_json" > "$$out/manifest.json"; \
-	printf '%s\n' "Local release written to $$out"
+	release_success=yes; printf '%s\n' "Local release written to $$out"
 
 release-github-check:
 	@set -eu; \

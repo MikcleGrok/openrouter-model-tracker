@@ -204,6 +204,8 @@ metric, unit, source/provenance, measured variant, identity status и manual tie
   Доступны также контексты `help`, `columns` и `filter` с действиями `close`, `full_help`, `navigate_up`, `navigate_down`, `toggle` и `apply` по смыслу контекста. Неизвестные действия/контексты, пустые bindings и повтор одного binding для разных действий в одном контексте дают ошибку конфига. При reload TUI эта секция перечитывается вместе с `default_filter`, `tui_filter` и `tui_steps`; до успешной загрузки snapshot источник оценки не меняется, а Settings показывает pending или ошибку.
 - `openrouter table [-s|--sort KEY] [-S|--slug] [-R|--reverse] [-n|--limit N] [-f|--filter FILTER] [--task-fit=short|long] [--notes] [--no-pager] [--score-source=swebench|arena] [--ranking=legacy|tier|mixed-utility]` — показать локальные данные моделей в plain-text таблице без Markdown и сети. По умолчанию показывается короткая колонка `Task fit`; `--task-fit=long` выводит полные keywords, а `--notes` возвращает прежнюю колонку `Note`. `--notes` нельзя смешивать с `--task-fit`. `-n N` оставляет первые `N` моделей после сортировки; standalone `-N` является shorthand для `-n N` (`-1`, `-20`), а `-0` и `-n 0` означают отсутствие лимита. Фильтр можно повторять, фильтры объединяются через AND.
 - `openrouter completion bash` (`omt completion bash`) — сгенерировать Bash completion
+  для `openrouter`, `omt` и legacy-имени `openrouter-model-tracker`; все три имени
+  используют canonical функцию `__start_openrouter`
 - `openrouter version`
 - `openrouter --version` — показать версию бинарника
 
@@ -219,6 +221,17 @@ metric, unit, source/provenance, measured variant, identity status и manual tie
 ```bash
 source <(openrouter completion bash)
 ```
+
+Команда генерирует регистрации для `openrouter`, `omt` и
+`openrouter-model-tracker`; alias не создают отдельные completion-функции.
+Локальные `make install`, `make upgrade` и `make reinstall` автоматически
+устанавливают canonical файл в `$(COMPLETIONDIR)/openrouter` и loader symlink для
+двух alias-имён. По умолчанию `COMPLETIONDIR` равен
+`$(PREFIX)/share/bash-completion/completions`; его можно задать абсолютным путём.
+Installer хранит checksum marker и не перезаписывает или не удаляет unmanaged либо
+изменённый completion. Release archives содержат тот же host-generated файл по пути
+`share/bash-completion/completions/openrouter`; его можно скопировать в каталог
+`bash-completion` целевой системы без изменения пользовательского home.
 
 Для постоянной установки в macOS Homebrew:
 

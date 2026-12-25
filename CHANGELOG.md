@@ -18,6 +18,7 @@
 
 ## [Unreleased]
 
+- Add Bash completion for `openrouter`, `omt`, and `openrouter-model-tracker` to all local installs and release archives.
 - Future release changes will be documented here.
 
 ## [1.16.11]

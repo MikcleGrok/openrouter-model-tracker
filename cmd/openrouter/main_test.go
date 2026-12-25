@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -159,6 +160,111 @@ func TestBashCompletion(t *testing.T) {
 	output := executeCLI(t, "completion", "bash")
 	if strings.TrimSpace(output) == "" {
 		t.Fatal("bash completion output is empty")
+	}
+	for _, name := range []string{"openrouter", "omt", "openrouter-model-tracker"} {
+		if !hasBashCompletionRegistration(output, name) {
+			t.Errorf("bash completion does not register %s:\n%s", name, output)
+		}
+	}
+	if strings.Contains(output, "__start_omt") {
+		t.Error("bash completion contains an alias-specific function")
+	}
+}
+
+func TestBashCompletionNoDescriptions(t *testing.T) {
+	withDescriptions := executeCLI(t, "completion", "bash")
+	withoutDescriptions := executeCLI(t, "completion", "bash", "--no-descriptions")
+	if !strings.Contains(withDescriptions, `requestComp="${words[0]} __complete ${args[*]}"`) {
+		t.Error("default completion does not request descriptions")
+	}
+	if !strings.Contains(withoutDescriptions, `requestComp="${words[0]} __completeNoDesc ${args[*]}"`) {
+		t.Error("--no-descriptions completion does not request no-description completion")
+	}
+	for _, name := range []string{"openrouter", "omt", "openrouter-model-tracker"} {
+		if !hasBashCompletionRegistration(withoutDescriptions, name) {
+			t.Errorf("no-description completion lacks registration for %s", name)
+		}
+	}
+}
+
+func hasBashCompletionRegistration(output, name string) bool {
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 4 && fields[len(fields)-2] == "__start_openrouter" && fields[len(fields)-1] == name {
+			return true
+		}
+	}
+	return false
+}
+
+func TestBashCompletionWorksInBash(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash is unavailable")
+	}
+	completion := executeCLI(t, "completion", "bash")
+	noDescriptionCompletion := executeCLI(t, "completion", "bash", "--no-descriptions")
+	testDir := t.TempDir()
+	path := filepath.Join(testDir, "openrouter")
+	noDescriptionPath := filepath.Join(testDir, "openrouter-no-descriptions")
+	if err := os.WriteFile(path, []byte(completion), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(noDescriptionPath, []byte(noDescriptionCompletion), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binDir := filepath.Join(t.TempDir(), "bin")
+	if err := os.Mkdir(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(binDir, "openrouter")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build CLI for bash completion shell test: %v\n%s", err, output)
+	}
+	for _, name := range []string{"omt", "openrouter-model-tracker"} {
+		if err := os.Symlink(binary, filepath.Join(binDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := `check_source() {
+  source "$1"
+  for name in openrouter omt openrouter-model-tracker; do
+    complete -p "$name" >/dev/null || { printf 'missing completion registration for %s\n' "$name" >&2; exit 1; }
+    test "$($name --version)" = 'openrouter version dev' || { printf 'alias dispatch failed for %s\n' "$name" >&2; exit 1; }
+    printf '%s\n' "$name"
+  done
+}
+export PATH="$2:$PATH"
+check_source "$1"
+check_source "$3"
+`
+	cmd := exec.Command(bash, "-c", script, "bash", path, binDir, noDescriptionPath)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash completion shell test: %v", err)
+	}
+	if len(output) == 0 {
+		t.Fatal("bash completion shell test produced no output")
+	}
+	for _, name := range []string{"openrouter", "omt", "openrouter-model-tracker"} {
+		command := exec.Command(filepath.Join(binDir, name), "__completeNoDesc", "")
+		completionOutput, err := command.Output()
+		if err != nil || !strings.Contains(string(completionOutput), "table") {
+			t.Fatalf("no-description completion for %s = %q, error=%v", name, completionOutput, err)
+		}
+	}
+}
+
+func TestRootAliasesDispatchToCanonicalCLI(t *testing.T) {
+	root := newRootCmd()
+	for _, alias := range []string{"openrouter", "omt", "openrouter-model-tracker"} {
+		if alias != root.Name() && !root.HasAlias(alias) {
+			t.Errorf("root does not dispatch alias %s", alias)
+		}
+	}
+	if output := executeCLI(t, "--help"); !strings.Contains(output, "Version: dev") {
+		t.Errorf("canonical CLI help = %q", output)
 	}
 }
 

@@ -58,7 +58,8 @@ brew install mikclegrok/tools/openrouter-model-tracker
 ```
 
 Homebrew устанавливает canonical `openrouter` и короткий alias `omt` как один
-и тот же executable. Обновление до новой версии:
+и тот же executable. CLI также принимает legacy-имя `openrouter-model-tracker`.
+Обновление до новой версии:
 
 ```bash
 brew upgrade mikclegrok/tools/openrouter-model-tracker
@@ -83,6 +84,14 @@ make install
 умолчанию равен точной версии tag checkout или `0.0.0-dev` для checkout без
 exact tag; при явном `VERSION` это значение внедряется в бинарник и полностью
 проверяется до атомарной замены. `TARGET` позволяет выбрать Go package для сборки.
+
+Локальная установка также генерирует Bash completion из того же временного
+бинарника и устанавливает его в `$(COMPLETIONDIR)/openrouter` по умолчанию
+(`/usr/local/share/bash-completion/completions/openrouter`). Рядом создаются
+управляемые loader symlink для `omt` и `openrouter-model-tracker`. `COMPLETIONDIR`
+можно явно задать абсолютным путём, независимо от `BINDIR`. `install`, `upgrade`,
+`reinstall` обновляют completion, а `uninstall` удаляет только файлы с валидным
+checksum marker; unmanaged или изменённые файлы сохраняются.
 
 При установке или переустановке через локальную Homebrew formula Bash completion
 генерируется и устанавливается автоматически:
