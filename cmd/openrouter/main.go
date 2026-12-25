@@ -348,7 +348,7 @@ func newRootCmd() *cobra.Command {
 		Short:   "Regenerate the OpenRouter model comparison from live prices and benchmark leaderboards",
 		Long: fmt.Sprintf("Version: %s\n\n", version) +
 			"openrouter collects prices and context from the public OpenRouter API, and scores from swebench.com,\n" +
-			"vals.ai (SWE-bench Verified and GPQA Diamond) and arena.ai using the manual model-map.tsv mapping,\n" +
+			"vals.ai (SWE-bench Verified and GPQA Diamond) and the Arena leaderboard dataset using the manual model-map.tsv mapping,\n" +
 			"then regenerates the markdown document.\n" +
 			"Prose lives in notes.yaml: edits to the .md file itself will be overwritten on the next run.\n" +
 			"The tui subcommand also supports optional per-model feedback ratings and a personal \"My ratings\" view (hotkey M).",

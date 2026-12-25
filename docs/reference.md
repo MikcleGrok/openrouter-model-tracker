@@ -676,7 +676,8 @@ bootstrap завершается с ошибкой, только если нет
 
 Источник оценки выбирается отдельно от режима ранжирования:
 `--score-source=swebench` (по умолчанию) — SWE-bench Verified в процентах,
-`--score-source=arena` — рейтинг Elo с `arena.ai/leaderboard/text`,
+`--score-source=arena` — рейтинг Elo текстовой арены (`text_style_control`, overall) из официального
+датасета Arena [`lmarena-ai/leaderboard-dataset`](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) (CC BY 4.0),
 `--score-source=general` — GPQA Diamond в процентах с `vals.ai/benchmarks/gpqa`.
 Это три полностью
 независимых представления: в режиме `arena` модель без Arena-строки показывает `н/д`,
@@ -1034,7 +1035,7 @@ $ ./bin/openrouter --help
 Version: 0.1.0
 
 openrouter collects prices and context from the public OpenRouter API, and scores from swebench.com,
-vals.ai and arena.ai using the manual model-map.tsv mapping, then regenerates the markdown document.
+vals.ai and the Arena leaderboard dataset using the manual model-map.tsv mapping, then regenerates the markdown document.
 
 $ ./bin/openrouter --version
 openrouter version 0.1.0

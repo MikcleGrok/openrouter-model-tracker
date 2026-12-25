@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Vals SWE-bench and GPQA Diamond scores update again: vals.ai moved the leaderboard numbers out of the page into a JSON file that the page names, and they are read from there.
+- Arena scores update again. arena.ai refuses automated clients, so they now come from the dataset Arena publishes, [lmarena-ai/leaderboard-dataset](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) (CC BY 4.0, `text_style_control`, overall). `arena=` in `model-map.tsv` now takes the dataset's model name (for example `Claude Opus 5 (High)`): update the lines of a custom map.
 
 ## [1.25.0]
 
@@ -176,6 +177,7 @@
 ## [Unreleased]
 
 - Vals SWE-bench and GPQA Diamond scores update again: vals.ai moved the leaderboard numbers out of the page into a JSON file that the page names, and they are read from there.
+- Arena scores update again. arena.ai refuses automated clients, so they now come from the dataset Arena publishes, [lmarena-ai/leaderboard-dataset](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) (CC BY 4.0, `text_style_control`, overall). `arena=` in `model-map.tsv` now takes the dataset's model name (for example `Claude Opus 5 (High)`): update the lines of a custom map.
 
 ## [1.16.11]
 
