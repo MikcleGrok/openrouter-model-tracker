@@ -150,11 +150,15 @@ func formatRunsTable(rows []ModelRun, showSlug bool) string {
 		if r.Price.HasOverride {
 			note = fmt.Sprintf("long-context %s/%s from %s+", formatDollarG(r.Price.OverrideInPerM), formatDollarG(r.Price.OverrideOutPerM), pricing.FormatContext(r.Price.OverrideMinTokens))
 		}
+		input, output := "n/a", "n/a"
+		if !r.Price.NoTokenPrice() {
+			input, output = formatDollarG(r.Price.InPerM), formatDollarG(r.Price.OutPerM)
+		}
 		out[i] = row{
 			slug:      mr.Slug,
 			dateRange: dateRange,
-			input:     formatDollarG(r.Price.InPerM),
-			output:    formatDollarG(r.Price.OutPerM),
+			input:     input,
+			output:    output,
 			context:   pricing.FormatContext(r.Price.Context),
 			days:      strconv.Itoa(r.Days),
 			note:      note,
@@ -289,7 +293,7 @@ func DailySeries(h *History, slug string) (days []time.Time, input, output []*fl
 	for i, key := range order {
 		day, _ := time.Parse("2006-01-02", key)
 		days[i] = day
-		if p := values[key]; p != nil {
+		if p := values[key]; p != nil && !p.NoTokenPrice() {
 			in, out := p.InPerM, p.OutPerM
 			input[i] = &in
 			output[i] = &out

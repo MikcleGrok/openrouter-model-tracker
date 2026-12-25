@@ -3731,7 +3731,11 @@ func detailPriceSeries(history *pricehistory.History, slug, lang string) string 
 	values := make([]string, 0, len(history.Observations))
 	for _, observation := range history.Observations {
 		if price, ok := observation.Prices[slug]; ok && price.Found {
-			values = append(values, fmt.Sprintf("%s $%.4g/$%.4g", observation.ObservedAt.Format("2006-01-02"), price.InPerM, price.OutPerM))
+			amount := "n/a"
+			if !price.NoTokenPrice() {
+				amount = fmt.Sprintf("$%.4g/$%.4g", price.InPerM, price.OutPerM)
+			}
+			values = append(values, observation.ObservedAt.Format("2006-01-02")+" "+amount)
 		}
 	}
 	if len(values) == 0 {
@@ -3790,7 +3794,7 @@ func (m tuiModel) detailLinesAt(row model.Model, now time.Time) []string {
 	if strings.TrimSpace(canonical) == "" {
 		canonical = row.Slug
 	}
-	data := tuioutput.DetailDTO{DisplayName: row.DisplayName, Slug: row.Slug, Provider: row.Provider, License: license, Tier: row.Tier, ClaudeRef: tuiDetailClaudeRefForLang(row.ClaudeRef, m.lang), OpenWeights: tuiDetailOpenWeightsForLang(row.OpenWeights, m.lang), Description: plainDetailText(row.Description), Note: plainDetailText(tableNoteForLang(row, m.lang)), CanonicalSlug: canonical, HuggingFaceID: row.HuggingFaceID, MetadataSourceURL: row.MetadataSourceURL, ModelURL: row.ModelURL, Context: row.Context, InPerM: row.InPerM, OutPerM: row.OutPerM, Created: row.Created, TaskFit: row.TaskFit, Manufacturer: manufacturerDisplayWithIconsAndGaps(row, m.icons, m.iconGaps, m.iconGap), LongContextPriceLabel: row.LongContextPriceLabel, LongContextInLabel: row.LongContextInLabel, LongContextOutLabel: row.LongContextOutLabel, HasLongContextOverride: row.HasLongContextOverride, LongContextOverrideInPerM: row.LongContextOverrideInPerM, LongContextOverrideOutPerM: row.LongContextOverrideOutPerM, LongContextOverrideMinTokens: row.LongContextOverrideMinTokens}
+	data := tuioutput.DetailDTO{DisplayName: row.DisplayName, Slug: row.Slug, Provider: row.Provider, License: license, Tier: row.Tier, ClaudeRef: tuiDetailClaudeRefForLang(row.ClaudeRef, m.lang), OpenWeights: tuiDetailOpenWeightsForLang(row.OpenWeights, m.lang), Description: plainDetailText(row.Description), Note: plainDetailText(tableNoteForLang(row, m.lang)), CanonicalSlug: canonical, HuggingFaceID: row.HuggingFaceID, MetadataSourceURL: row.MetadataSourceURL, ModelURL: row.ModelURL, Context: row.Context, InPerM: row.InPerM, OutPerM: row.OutPerM, NoPrice: row.NoPrice, Created: row.Created, TaskFit: row.TaskFit, Manufacturer: manufacturerDisplayWithIconsAndGaps(row, m.icons, m.iconGaps, m.iconGap), LongContextPriceLabel: row.LongContextPriceLabel, LongContextInLabel: row.LongContextInLabel, LongContextOutLabel: row.LongContextOutLabel, HasLongContextOverride: row.HasLongContextOverride, LongContextOverrideInPerM: row.LongContextOverrideInPerM, LongContextOverrideOutPerM: row.LongContextOverrideOutPerM, LongContextOverrideMinTokens: row.LongContextOverrideMinTokens}
 	data.SWEBlock = tuiDetailSWEBenchBlockForLang(row, m.scoreSource, m.lang)
 	data.ArenaBlock = tuiDetailArenaBlockForLang(row, m.lang)
 	data.PriceHistory = tuiDetailPriceHistoryForLang(m.priceHistory, row.Slug, m.lang)
@@ -5115,7 +5119,7 @@ func tuiDetailPriceObservationLines(history *pricehistory.History, slug, lang st
 	input, output := make([]*float64, 0, len(history.Observations)), make([]*float64, 0, len(history.Observations))
 	for _, observation := range history.Observations {
 		price, ok := observation.Prices[slug]
-		if ok && price.Found {
+		if ok && price.Found && !price.NoTokenPrice() {
 			in, out := price.InPerM, price.OutPerM
 			input = append(input, &in)
 			output = append(output, &out)
@@ -5136,6 +5140,10 @@ func tuiDetailPriceObservationLines(history *pricehistory.History, slug, lang st
 		price, ok := observation.Prices[slug]
 		if !ok || !price.Found {
 			lines = append(lines, "  "+observation.ObservedAt.UTC().Format("2006-01-02")+": gap")
+			continue
+		}
+		if price.NoTokenPrice() {
+			lines = append(lines, "  "+observation.ObservedAt.UTC().Format("2006-01-02")+": n/a")
 			continue
 		}
 		lines = append(lines, fmt.Sprintf("  %s: input %s / output %s", observation.ObservedAt.UTC().Format("2006-01-02"), tuiDetailPrice(price.InPerM), tuiDetailPrice(price.OutPerM)))

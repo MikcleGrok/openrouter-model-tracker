@@ -341,6 +341,9 @@ func sortTableModelsWithRankingAndConfig(models []model.Model, key string, rever
 			}
 			return left.Slug < right.Slug
 		}
+		if (key == "input" || key == "output") && left.NoPrice != right.NoPrice {
+			return right.NoPrice
+		}
 		comparison := 0
 		switch key {
 		case "name":
@@ -420,6 +423,12 @@ func compareRanking(left, right model.Model, rankingName string, utilities map[s
 		return 1
 	}
 	if !leftRankable {
+		if left.NoPrice != right.NoPrice {
+			if right.NoPrice {
+				return -1
+			}
+			return 1
+		}
 		return compareFloats(left.MixedPrice, right.MixedPrice)
 	}
 	if rankingName == rankingTier {
@@ -620,14 +629,14 @@ func filterTableModels(models []model.Model, filters []string) ([]model.Model, e
 				if err != nil {
 					return nil, err
 				}
-				parsed = append(parsed, func(m model.Model) bool { return m.InPerM <= threshold })
+				parsed = append(parsed, func(m model.Model) bool { return !m.NoPrice && m.InPerM <= threshold })
 			case strings.HasPrefix(filter, "output<="):
 				field, value := "output", strings.TrimSpace(strings.TrimPrefix(filter, "output<="))
 				threshold, err := parseFiniteTableThreshold(raw, field, value)
 				if err != nil {
 					return nil, err
 				}
-				parsed = append(parsed, func(m model.Model) bool { return m.OutPerM <= threshold })
+				parsed = append(parsed, func(m model.Model) bool { return !m.NoPrice && m.OutPerM <= threshold })
 			default:
 				return nil, fmt.Errorf("table: unknown filter %q; allowed values: paid, free, scored, has-q/p, availability:any|free|paid, tier:opus,sonnet,..., task_fit:K1,K2,..., copyright_guardrail:enforces|bypasses|unknown, quality>=N, context>=N, input<=N, output<=N", raw)
 			}
@@ -726,7 +735,7 @@ func compareFloats(left, right float64) int {
 
 func tableNumericSortValue(m model.Model, key string) (float64, bool) {
 	if key == "price" {
-		return m.MixedPrice, true
+		return m.MixedPrice, !m.NoPrice
 	}
 	if key == "quality" {
 		if m.Score == nil || !m.Rankable {

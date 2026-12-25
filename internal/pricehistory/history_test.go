@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -238,5 +239,38 @@ func TestHistorySaveErrorDoesNotReplaceExistingFile(t *testing.T) {
 	body, err := os.ReadFile(path)
 	if err != nil || string(body) != "old" {
 		t.Fatalf("existing file changed: %q, %v", body, err)
+	}
+}
+
+func TestObservationWithoutTokenPriceReadsAsNotAvailable(t *testing.T) {
+	cases := map[string]sources.PriceInfo{
+		"per-unit or router model": {Found: true, Context: 4000},
+		"recorded before the flag": {Found: true, Context: 4000, HasPrice: true, InPerM: -1000000, OutPerM: -1000000},
+	}
+	for name, info := range cases {
+		t.Run(name, func(t *testing.T) {
+			price := FromPrices(map[string]sources.PriceInfo{"a/b": info})["a/b"]
+			history := &History{Observations: []Observation{{ObservedAt: time.Unix(0, 0).UTC(), Prices: map[string]Price{"a/b": price}}}}
+
+			_, input, output := DailySeries(history, "a/b")
+
+			if got := Format(price, ""); got != "n/a, 4K" {
+				t.Errorf("Format = %q, want n/a, 4K", got)
+			}
+			if input[0] != nil || output[0] != nil {
+				t.Errorf("series = %v / %v, want a gap", input[0], output[0])
+			}
+			if table := FormatRunsTable(Runs(history, "a/b")); !strings.Contains(table, "n/a") || strings.Contains(table, "$0") || strings.Contains(table, "$-") {
+				t.Errorf("table =\n%s\nwant n/a and no dollar amount", table)
+			}
+		})
+	}
+}
+
+func TestFromPricesKeepsFreeModelsPriced(t *testing.T) {
+	price := FromPrices(map[string]sources.PriceInfo{"a/b": {Found: true, Free: true, HasPrice: true}})["a/b"]
+
+	if price.NoTokenPrice() {
+		t.Errorf("price = %+v, want a free model to keep its zero token price", price)
 	}
 }

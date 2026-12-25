@@ -423,3 +423,21 @@ func TestClaudeHeadingsUseNamedReferencesAndExactOperators(t *testing.T) {
 		}
 	}
 }
+
+func TestPriceTextIsNotAvailableWithoutTokenPrice(t *testing.T) {
+	cases := map[string]struct {
+		model   model.Model
+		in, out string
+	}{
+		"no token price": {model: model.Model{NoPrice: true}, in: "n/a", out: "n/a"},
+		"free":           {model: model.Model{Free: true}, in: "$0.00", out: "$0.00"},
+		"priced":         {model: model.Model{InPerM: 1, OutPerM: 2.5}, in: "$1.00", out: "$2.50"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if in, out := inputPriceText(tc.model), outputPriceText(tc.model); in != tc.in || out != tc.out {
+				t.Errorf("prices = %q / %q, want %q / %q", in, out, tc.in, tc.out)
+			}
+		})
+	}
+}

@@ -198,6 +198,8 @@ func scoreColumnHeaderFor(source string) string {
 
 var tmpl = template.Must(template.New("comparison").Funcs(template.FuncMap{
 	"price":      pricing.FormatDollar,
+	"inprice":    inputPriceText,
+	"outprice":   outputPriceText,
 	"ctx":        pricing.FormatContext,
 	"tok":        pricing.FormatTokens10,
 	"provenance": model.FormatScoreProvenance,
@@ -418,4 +420,16 @@ func BuildRenderDataWithOptions(models []model.Model, nt *notes.Notes, updated s
 		d.Provenance = append(d.Provenance, ProvenanceRow{Model: m, Dump: model.FormatScoreProvenance(m.Score)})
 	}
 	return d
+}
+
+// inputPriceText and outputPriceText print n/a for a model that has no $/M
+// token price, so a router or a per-second model never reads as $0.00.
+func inputPriceText(m model.Model) string  { return priceText(m, m.InPerM) }
+func outputPriceText(m model.Model) string { return priceText(m, m.OutPerM) }
+
+func priceText(m model.Model, perMillion float64) string {
+	if m.NoPrice {
+		return "n/a"
+	}
+	return pricing.FormatDollar(perMillion)
 }

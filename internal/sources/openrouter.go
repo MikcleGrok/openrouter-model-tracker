@@ -166,6 +166,16 @@ func (m catalogModel) billedOutsideTokens() bool {
 	return len(modalities) > 0 && !slices.Contains(modalities, "text")
 }
 
+// pricedPerAudioUnit reports whether a speech or transcription price is per
+// second, character or another unit the catalogue does not name. It publishes
+// those in the token price fields, on one side only; per-token audio models
+// price both the input and the output.
+func (m catalogModel) pricedPerAudioUnit(in, out float64) bool {
+	modalities := m.Architecture.OutputModalities
+	audio := slices.Contains(modalities, "speech") || slices.Contains(modalities, "transcription")
+	return audio && !slices.Contains(modalities, "text") && (in > 0) != (out > 0)
+}
+
 // LookupPrices returns one PriceInfo per requested slug. A slug missing from
 // the catalogue comes back with Found == false rather than being omitted.
 func LookupPrices(ctx context.Context, c *httpcache.Client, slugs []string) (map[string]PriceInfo, error) {
@@ -214,6 +224,13 @@ func LookupPrices(ctx context.Context, c *httpcache.Client, slugs []string) (map
 		}
 		if info.Free && m.billedOutsideTokens() {
 			info.Free, info.HasPrice = false, false
+		}
+		// A negative price marks a router whose cost depends on the model it
+		// picks. Neither it nor a per-unit price is a $/M token price.
+		if in < 0 || outPrice < 0 || m.pricedPerAudioUnit(in, outPrice) {
+			info.InPerM, info.OutPerM, info.Free, info.HasPrice = 0, 0, false, false
+			out[slug] = info
+			continue
 		}
 		for _, ov := range m.Pricing.Overrides {
 			// A zero/absent threshold is not a usable long-context tier —

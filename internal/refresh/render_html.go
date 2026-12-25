@@ -310,6 +310,8 @@ func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) 
 
 var htmlTmpl = htmltemplate.Must(htmltemplate.New("comparison-html").Funcs(htmltemplate.FuncMap{
 	"price":      pricing.FormatDollar,
+	"inprice":    inputPriceText,
+	"outprice":   outputPriceText,
 	"ctx":        pricing.FormatContext,
 	"tok":        pricing.FormatTokens10,
 	"provenance": model.FormatScoreProvenance,

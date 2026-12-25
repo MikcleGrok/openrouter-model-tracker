@@ -1183,3 +1183,14 @@ func TestForScoreSourceProjectsArenaAndHidesSWEBench(t *testing.T) {
 		t.Errorf("ForScoreSource mutated its input: %+v", models)
 	}
 }
+
+func TestTierRowsPutsModelsWithoutTokenPriceLast(t *testing.T) {
+	rows := TierRows([]Model{
+		{Slug: "a/unpriced", Tier: "haiku", NoPrice: true},
+		{Slug: "b/priced", Tier: "haiku", MixedPrice: 3},
+	}, "haiku")
+
+	if len(rows) != 2 || rows[0].Slug != "b/priced" || rows[1].Slug != "a/unpriced" {
+		t.Errorf("rows = %+v, want the unpriced model after the priced one", rows)
+	}
+}

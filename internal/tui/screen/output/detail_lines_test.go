@@ -153,3 +153,12 @@ func TestDetailWrapsBulletsUnderTheirOwnTextWithinTheViewport(t *testing.T) {
 		t.Fatalf("a section heading was wrapped as a list item: %#v", heading.Lines)
 	}
 }
+
+func TestDetailLinesShowNotAvailableWithoutTokenPrice(t *testing.T) {
+	lines := strings.Join(DetailLines(DetailDTO{DisplayName: "Demo", Slug: "demo/model", NoPrice: true}, time.Unix(0, 0), "en", nil, nil, nil, nil), "\n")
+
+	l := defaultLabels("en")
+	if !strings.Contains(lines, l.Input+"n/a\n"+l.Output+"n/a") || strings.Contains(lines, "$0") {
+		t.Errorf("detail =\n%s\nwant n/a input and output prices and no $0", lines)
+	}
+}

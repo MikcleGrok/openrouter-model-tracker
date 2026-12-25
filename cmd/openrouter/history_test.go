@@ -272,3 +272,18 @@ func TestHistoryUsesPagerInTTY(t *testing.T) {
 		t.Fatalf("--no-pager still routed output through the pager: %q", paged.String())
 	}
 }
+
+func TestRenderHistoryShowsNotAvailableWithoutTokenPrice(t *testing.T) {
+	history := &pricehistory.History{SchemaVersion: pricehistory.SchemaVersion, Observations: []pricehistory.Observation{
+		{ObservedAt: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), Prices: map[string]pricehistory.Price{"a/model": {Found: true, Unpriced: true, Context: 1000}}},
+	}}
+	for format, want := range map[string]string{"tsv": "a/model\tn/a\tn/a\t1000", "markdown": "| a/model | n/a | n/a | 1000 |"} {
+		t.Run(format, func(t *testing.T) {
+			got, err := renderHistory(history, "a/model", "", format, 0)
+
+			if err != nil || !strings.Contains(got, want) {
+				t.Errorf("history = %q, %v; want it to contain %q", got, err, want)
+			}
+		})
+	}
+}

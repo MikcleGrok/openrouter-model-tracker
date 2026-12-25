@@ -29,7 +29,13 @@ type Price struct {
 	OverrideMinTokens int     `json:"long_context_min_tokens,omitempty"`
 	OverrideInPerM    float64 `json:"long_context_input_per_million,omitempty"`
 	OverrideOutPerM   float64 `json:"long_context_output_per_million,omitempty"`
+	Unpriced          bool    `json:"unpriced,omitempty"`
 }
+
+// NoTokenPrice reports that the observation carries no $/M token price.
+// Observations recorded before Unpriced existed kept a router's -1 as a
+// negative price.
+func (p Price) NoTokenPrice() bool { return p.Unpriced || p.InPerM < 0 || p.OutPerM < 0 }
 
 type Observation struct {
 	ObservedAt time.Time        `json:"observed_at"`
@@ -60,7 +66,7 @@ func Path(dataDir string) string { return filepath.Join(dataDir, "cache", "price
 func FromPrices(prices map[string]sources.PriceInfo) map[string]Price {
 	out := make(map[string]Price, len(prices))
 	for slug, p := range prices {
-		out[slug] = Price{Found: p.Found, InPerM: p.InPerM, OutPerM: p.OutPerM, Context: p.Context, HasOverride: p.HasOverride, OverrideMinTokens: p.OverrideMinTokens, OverrideInPerM: p.OverrideInPerM, OverrideOutPerM: p.OverrideOutPerM}
+		out[slug] = Price{Unpriced: p.Found && !p.HasPrice && !p.Free && p.InPerM == 0 && p.OutPerM == 0, Found: p.Found, InPerM: p.InPerM, OutPerM: p.OutPerM, Context: p.Context, HasOverride: p.HasOverride, OverrideMinTokens: p.OverrideMinTokens, OverrideInPerM: p.OverrideInPerM, OverrideOutPerM: p.OverrideOutPerM}
 	}
 	return out
 }
@@ -239,6 +245,9 @@ func Equal(a, b Price) bool { return a == b }
 // it: the always-Russian refresh report passes "ru", the always-English
 // `openrouter history` CLI command passes "".
 func Format(p Price, lang string) string {
+	if p.NoTokenPrice() {
+		return fmt.Sprintf("n/a, %dK", p.Context/1000)
+	}
 	base := fmt.Sprintf("$%.4g/$%.4g, %dK", p.InPerM, p.OutPerM, p.Context/1000)
 	if !p.HasOverride {
 		return base
