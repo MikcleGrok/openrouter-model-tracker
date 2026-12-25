@@ -957,6 +957,9 @@ func TierRows(models []Model, tier string) []Model {
 		}
 	}
 	sort.SliceStable(rest, func(i, j int) bool {
+		if rest[i].NoPrice != rest[j].NoPrice {
+			return rest[j].NoPrice
+		}
 		if rest[i].MixedPrice != rest[j].MixedPrice {
 			return rest[i].MixedPrice < rest[j].MixedPrice
 		}

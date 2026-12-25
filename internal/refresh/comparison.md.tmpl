@@ -32,7 +32,7 @@
 |---|---|---|---|---|---|---|---|---|
 {{- range .Favorites}}
 {{- if .Model}}
-| {{.TierLabel}} | {{.Model.DisplayName}} | {{price .Model.InPerM}} / {{price .Model.OutPerM}}{{with .Model.LongContextPriceLabel}} ({{.}}){{end}} · {{ctx .Model.Context}} | {{.Model.ScoreLabel}}{{marker .Model.Score}} | {{.Model.QualityPriceLabel}} | {{.Model.Owner}} | {{.Model.OpenWeights}} | {{.Model.Copyright}} | {{.Reason}} |
+| {{.TierLabel}} | {{.Model.DisplayName}} | {{inprice .Model}} / {{outprice .Model}}{{with .Model.LongContextPriceLabel}} ({{.}}){{end}} · {{ctx .Model.Context}} | {{.Model.ScoreLabel}}{{marker .Model.Score}} | {{.Model.QualityPriceLabel}} | {{.Model.Owner}} | {{.Model.OpenWeights}} | {{.Model.Copyright}} | {{.Reason}} |
 {{- else}}
 | {{.TierLabel}} | {{.Fallback}} | — | — | — | — | — | unknown | {{.Reason}} |
 {{- end}}
@@ -44,7 +44,7 @@
 | # | Модель | Slug | Claude | {{.ScoreColumnHeader}} | Q/P | Контекст | Вход $/M | Выход $/M | Task fit |
 |---:|---|---|---|---:|---:|---:|---:|---:|---|
 {{- range .Ranked}}
-| {{.Index}} | {{.Model.DisplayName}} | `{{.Model.Slug}}` | {{claude .Model $.ScoreSource}} | {{.Model.ScoreLabel}}{{marker .Model.Score}} | {{.Model.QualityPriceLabel}} | {{ctx .Model.Context}} | {{price .Model.InPerM}} | {{price .Model.OutPerM}} | {{taskfit .Model.TaskFit}} |
+| {{.Index}} | {{.Model.DisplayName}} | `{{.Model.Slug}}` | {{claude .Model $.ScoreSource}} | {{.Model.ScoreLabel}}{{marker .Model.Score}} | {{.Model.QualityPriceLabel}} | {{ctx .Model.Context}} | {{inprice .Model}} | {{outprice .Model}} | {{taskfit .Model.TaskFit}} |
 {{- end}}
 {{- end}}
 
@@ -81,7 +81,7 @@
 | Модель | Slug на OpenRouter | Вход $/M | Выход $/M | Контекст | Benchmark score | Quality / price | Владелец (FLI) | Открытые веса | Copyright |
 |---|---|---|---|---|---|---|---|---|---|
 {{- range .Rows}}
-| {{.DisplayName}} | `{{.Slug}}` | {{price .InPerM}}{{with .LongContextInLabel}} ({{.}}){{end}} | {{price .OutPerM}}{{with .LongContextOutLabel}} ({{.}}){{end}} | {{ctx .Context}} | {{.ScoreLabel}}{{scoreref .Score}} | {{.QualityPriceLabel}} | {{.Owner}} | {{.OpenWeights}} | {{.Copyright}} |
+| {{.DisplayName}} | `{{.Slug}}` | {{inprice .}}{{with .LongContextInLabel}} ({{.}}){{end}} | {{outprice .}}{{with .LongContextOutLabel}} ({{.}}){{end}} | {{ctx .Context}} | {{.ScoreLabel}}{{scoreref .Score}} | {{.QualityPriceLabel}} | {{.Owner}} | {{.OpenWeights}} | {{.Copyright}} |
 {{- end}}
 {{- if .Notes}}
 
@@ -144,7 +144,7 @@
 | Модель | Slug на OpenRouter | Вход $/M | Выход $/M | Контекст | Benchmark | Ranking |
 |---|---|---:|---:|---:|---|---|
 {{- range .Unmapped}}
-| {{.DisplayName}} | `{{.Slug}}` | {{price .InPerM}} | {{price .OutPerM}} | {{ctx .Context}} | n/a (missing identity) | n/a |
+| {{.DisplayName}} | `{{.Slug}}` | {{inprice .}} | {{outprice .}} | {{ctx .Context}} | n/a (missing identity) | n/a |
 {{- end}}
 {{- end}}
 {{- if .Provenance}}

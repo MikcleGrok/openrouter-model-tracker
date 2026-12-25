@@ -53,6 +53,7 @@ type DetailDTO struct {
 	Manufacturer                                                                 string
 	Context                                                                      int
 	InPerM, OutPerM                                                              float64
+	NoPrice                                                                      bool
 	Created                                                                      int64
 	TaskFit                                                                      []string
 	LongContextPriceLabel, LongContextInLabel, LongContextOutLabel               string
@@ -119,7 +120,11 @@ func DetailLines(data DetailDTO, now time.Time, lang string, localizer DetailLoc
 	manufacturer := l.Manufacturer + value(icons.Manufacturer(data))
 	lines = append(lines, manufacturer)
 	lines = append(lines, l.Provider+value(data.Provider), l.License+value(data.License), l.Tier+value(data.Tier), l.ClaudeReference+value(data.ClaudeRef))
-	lines = append(lines, "", l.Pricing, l.Context+context+l.Tokens, l.Input+prices.Price(data.InPerM)+l.PerMTokens, l.Output+prices.Price(data.OutPerM)+l.PerMTokens)
+	input, output := "n/a", "n/a"
+	if !data.NoPrice {
+		input, output = prices.Price(data.InPerM)+l.PerMTokens, prices.Price(data.OutPerM)+l.PerMTokens
+	}
+	lines = append(lines, "", l.Pricing, l.Context+context+l.Tokens, l.Input+input, l.Output+output)
 	if combined, input, output := prices.LongContext(data, lang); combined != "" {
 		lines = append(lines, l.LongContext+combined, l.LongContextInput+input, l.LongContextOutput+output)
 	}

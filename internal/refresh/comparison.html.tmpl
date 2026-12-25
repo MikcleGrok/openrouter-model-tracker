@@ -142,7 +142,7 @@ ul.provenance-list { font-size:.86rem; color:#435258; }
 <tbody>
 {{- range .Favorites}}
 {{- if .Model}}
-<tr><td>{{.TierLabel}}</td><td>{{.Model.DisplayName}}</td><td>{{price .Model.InPerM}} / {{price .Model.OutPerM}}{{with .Model.LongContextPriceLabel}} ({{.}}){{end}} · {{ctx .Model.Context}}</td><td>{{.Model.ScoreLabel}}{{marker .Model.Score}}</td><td>{{.Model.QualityPriceLabel}}</td><td>{{inline .Model.Owner}}</td><td>{{inline .Model.OpenWeights}}</td><td>{{.Model.Copyright}}</td><td>{{inline .Reason}}</td></tr>
+<tr><td>{{.TierLabel}}</td><td>{{.Model.DisplayName}}</td><td>{{inprice .Model}} / {{outprice .Model}}{{with .Model.LongContextPriceLabel}} ({{.}}){{end}} · {{ctx .Model.Context}}</td><td>{{.Model.ScoreLabel}}{{marker .Model.Score}}</td><td>{{.Model.QualityPriceLabel}}</td><td>{{inline .Model.Owner}}</td><td>{{inline .Model.OpenWeights}}</td><td>{{.Model.Copyright}}</td><td>{{inline .Reason}}</td></tr>
 {{- else}}
 <tr><td>{{.TierLabel}}</td><td>{{.Fallback}}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>unknown</td><td>{{inline .Reason}}</td></tr>
 {{- end}}
@@ -177,8 +177,8 @@ ul.provenance-list { font-size:.86rem; color:#435258; }
 <td data-value="{{optval (scorevalue .Model) .Model.Rankable}}">{{.Model.ScoreLabel}}{{marker .Model.Score}}</td>
 <td data-value="{{optval .Model.QualityPrice .Model.HasQualityPrice}}">{{.Model.QualityPriceLabel}}</td>
 <td data-value="{{ctxval .Model.Context}}">{{ctx .Model.Context}}</td>
-<td data-value="{{numval .Model.InPerM}}">{{price .Model.InPerM}}</td>
-<td data-value="{{numval .Model.OutPerM}}">{{price .Model.OutPerM}}</td>
+<td data-value="{{optval .Model.InPerM (not .Model.NoPrice)}}">{{inprice .Model}}</td>
+<td data-value="{{optval .Model.OutPerM (not .Model.NoPrice)}}">{{outprice .Model}}</td>
 <td>{{taskfit .Model.TaskFit}}</td>
 </tr>
 {{- end}}
@@ -228,8 +228,8 @@ ul.provenance-list { font-size:.86rem; color:#435258; }
 <tr id="{{anchor .Slug}}" class="{{tierclass .Tier}}">
 <td>{{.DisplayName}}</td>
 <td><code>{{.Slug}}</code></td>
-<td>{{price .InPerM}}{{with .LongContextInLabel}} ({{.}}){{end}}</td>
-<td>{{price .OutPerM}}{{with .LongContextOutLabel}} ({{.}}){{end}}</td>
+<td>{{inprice .}}{{with .LongContextInLabel}} ({{.}}){{end}}</td>
+<td>{{outprice .}}{{with .LongContextOutLabel}} ({{.}}){{end}}</td>
 <td>{{ctx .Context}}</td>
 <td>{{.ScoreLabel}}{{scoreref .Score}}{{if .Score}} · <a class="prov-link" href="#prov-{{anchor .Slug}}">аудит</a>{{end}}</td>
 <td>{{.QualityPriceLabel}}</td>
@@ -333,7 +333,7 @@ ul.provenance-list { font-size:.86rem; color:#435258; }
 <thead><tr><th scope="col">Модель</th><th scope="col">Slug на OpenRouter</th><th scope="col">Вход $/M</th><th scope="col">Выход $/M</th><th scope="col">Контекст</th><th scope="col">Benchmark</th><th scope="col">Ranking</th></tr></thead>
 <tbody>
 {{- range .Unmapped}}
-<tr><td>{{.DisplayName}}</td><td><code>{{.Slug}}</code></td><td>{{price .InPerM}}</td><td>{{price .OutPerM}}</td><td>{{ctx .Context}}</td><td>n/a (missing identity)</td><td>n/a</td></tr>
+<tr><td>{{.DisplayName}}</td><td><code>{{.Slug}}</code></td><td>{{inprice .}}</td><td>{{outprice .}}</td><td>{{ctx .Context}}</td><td>n/a (missing identity)</td><td>n/a</td></tr>
 {{- end}}
 </tbody>
 </table></div>

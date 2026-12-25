@@ -295,14 +295,14 @@ func renderHistory(h *pricehistory.History, modelSlug, since, format string, wid
 					threshold = pricing.FormatContext(price.OverrideMinTokens) + "+"
 					overrideIn, overrideOut = pricing.FormatPrice(price.OverrideInPerM), pricing.FormatPrice(price.OverrideOutPerM)
 				}
-				b.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %d | %s | %s | %s | %s |\n", observation.ObservedAt.UTC().Format(time.RFC3339), slug, pricing.FormatPrice(price.InPerM), pricing.FormatPrice(price.OutPerM), price.Context, threshold, overrideIn, overrideOut, change))
+				b.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %d | %s | %s | %s | %s |\n", observation.ObservedAt.UTC().Format(time.RFC3339), slug, historyPriceCell(price, pricing.FormatPrice(price.InPerM)), historyPriceCell(price, pricing.FormatPrice(price.OutPerM)), price.Context, threshold, overrideIn, overrideOut, change))
 			} else {
 				threshold, overrideIn, overrideOut := "", "", ""
 				if price.HasOverride {
 					threshold = strconv.Itoa(price.OverrideMinTokens)
 					overrideIn, overrideOut = strconv.FormatFloat(price.OverrideInPerM, 'f', -1, 64), strconv.FormatFloat(price.OverrideOutPerM, 'f', -1, 64)
 				}
-				b.WriteString(strings.Join([]string{observation.ObservedAt.UTC().Format(time.RFC3339), slug, strconv.FormatFloat(price.InPerM, 'f', -1, 64), strconv.FormatFloat(price.OutPerM, 'f', -1, 64), strconv.Itoa(price.Context), threshold, overrideIn, overrideOut, change}, "\t") + "\n")
+				b.WriteString(strings.Join([]string{observation.ObservedAt.UTC().Format(time.RFC3339), slug, historyPriceCell(price, strconv.FormatFloat(price.InPerM, 'f', -1, 64)), historyPriceCell(price, strconv.FormatFloat(price.OutPerM, 'f', -1, 64)), strconv.Itoa(price.Context), threshold, overrideIn, overrideOut, change}, "\t") + "\n")
 			}
 			rows++
 		}
@@ -348,7 +348,7 @@ func newRootCmd() *cobra.Command {
 		Short:   "Regenerate the OpenRouter model comparison from live prices and benchmark leaderboards",
 		Long: fmt.Sprintf("Version: %s\n\n", version) +
 			"openrouter collects prices and context from the public OpenRouter API, and scores from swebench.com,\n" +
-			"vals.ai (SWE-bench Verified and GPQA Diamond) and arena.ai using the manual model-map.tsv mapping,\n" +
+			"vals.ai (SWE-bench Verified and GPQA Diamond) and the Arena leaderboard dataset using the manual model-map.tsv mapping,\n" +
 			"then regenerates the markdown document.\n" +
 			"Prose lives in notes.yaml: edits to the .md file itself will be overwritten on the next run.\n" +
 			"The tui subcommand also supports optional per-model feedback ratings and a personal \"My ratings\" view (hotkey M).",
@@ -858,4 +858,11 @@ func newRootCmd() *cobra.Command {
 	)
 	root.AddCommand(completionCmd)
 	return root
+}
+
+func historyPriceCell(price pricehistory.Price, formatted string) string {
+	if price.NoTokenPrice() {
+		return "n/a"
+	}
+	return formatted
 }

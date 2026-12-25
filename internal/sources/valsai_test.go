@@ -3,7 +3,15 @@ package sources
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/sboborikin/openrouter-model-tracker/internal/httpcache"
 )
 
 func TestUnwrapAstro(t *testing.T) {
@@ -22,10 +30,24 @@ func TestUnwrapAstro(t *testing.T) {
 	}
 }
 
+// serveVals serves a vals.ai benchmark page and, under /_astro/, the JSON asset
+// that page names.
+func serveVals(t *testing.T, page, asset string) (*httptest.Server, *httpcache.Client) {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, page) })
+	if asset != "" {
+		mux.HandleFunc("/_astro/"+filepath.Base(asset), func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, asset) })
+	}
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, httpcache.New(t.TempDir(), time.Hour)
+}
+
 func TestFetchValsSWEBench(t *testing.T) {
-	srv, c := serveFixture(t, "testdata/valsai.html")
+	srv, c := serveVals(t, "testdata/valsai.html", "testdata/benchmark_view_swebench.json")
 	old := ValsSWEBenchURL
-	ValsSWEBenchURL = srv.URL
+	ValsSWEBenchURL = srv.URL + "/"
 	t.Cleanup(func() { ValsSWEBenchURL = old })
 
 	rows, err := FetchValsSWEBench(context.Background(), c, map[string]string{
@@ -62,8 +84,8 @@ func TestFetchValsSWEBench(t *testing.T) {
 	if kimi.Checked != "2026-08-03" {
 		t.Errorf("kimi.Checked = %q, want metadata.updated", kimi.Checked)
 	}
-	if kimi.SourceURL != srv.URL {
-		t.Errorf("kimi.SourceURL = %q, want %q", kimi.SourceURL, srv.URL)
+	if kimi.SourceURL != srv.URL+"/" {
+		t.Errorf("kimi.SourceURL = %q, want the benchmark page %q, not the asset", kimi.SourceURL, srv.URL+"/")
 	}
 
 	if _, ok := byslug["openai/gpt-5.6-sol"]; ok {
@@ -78,6 +100,38 @@ func TestFetchValsSWEBenchErrorsWhenIslandIsGone(t *testing.T) {
 	t.Cleanup(func() { ValsSWEBenchURL = old })
 
 	if _, err := FetchValsSWEBench(context.Background(), c, map[string]string{"a/b": "a/b"}); err == nil {
-		t.Fatal("want an error when the BenchmarkView island is missing, so the orchestrator falls back to the snapshot")
+		t.Fatal("want an error when no island names the benchmark data, so the orchestrator falls back to the snapshot")
+	}
+}
+
+func TestFetchValsSWEBenchRejectsUnusableData(t *testing.T) {
+	island := func(ref string) string {
+		return `<astro-island props="{&quot;benchmarkViewUrl&quot;:[0,&quot;` + ref + `&quot;]}"></astro-island>`
+	}
+	cases := map[string]struct{ ref, asset, want string }{
+		"asset missing":         {ref: "/_astro/gone.json", want: "status 404"},
+		"asset not JSON":        {ref: "/_astro/view.json", asset: "<html>", want: "decode benchmark data"},
+		"no overall task":       {ref: "/_astro/view.json", asset: `{"tasks":{}}`, want: "tasks.overall is missing"},
+		"asset on another host": {ref: "https://elsewhere.example/view.json", want: "another host"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, island(tc.ref)) })
+			if tc.asset != "" {
+				mux.HandleFunc("/_astro/view.json", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, tc.asset) })
+			}
+			srv := httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+			old := ValsSWEBenchURL
+			ValsSWEBenchURL = srv.URL + "/"
+			t.Cleanup(func() { ValsSWEBenchURL = old })
+
+			rows, err := FetchValsSWEBench(context.Background(), httpcache.New(t.TempDir(), time.Hour), map[string]string{"a/b": "a/b"})
+
+			if err == nil || !strings.Contains(err.Error(), tc.want) || rows != nil {
+				t.Errorf("rows = %+v, err = %v; want no rows and an error containing %q", rows, err, tc.want)
+			}
+		})
 	}
 }

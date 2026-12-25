@@ -2,7 +2,6 @@ package sources
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -10,11 +9,9 @@ import (
 )
 
 // ValsGPQAURL is the vals.ai GPQA Diamond leaderboard. It is the same Astro
-// page shape as the vals.ai SWE-bench leaderboard — no JSON API, the
-// leaderboard lives in the props attribute of the <astro-island> whose
-// component-url names BenchmarkView — so this source reuses benchmarkProps,
-// unwrapAstro and valsPage from valsai.go rather than re-deriving them. Only
-// the URL, the metric and the guard below differ.
+// page shape as the vals.ai SWE-bench leaderboard, so this source reuses
+// fetchValsBenchmark from valsai.go. Only the URL, the metric and the guard
+// below differ.
 //
 // Note the slug: the site serves GPQA Diamond at /benchmarks/gpqa, not at
 // /benchmarks/gpqa_diamond (which is a 404).
@@ -33,11 +30,11 @@ var ValsGPQAURL = "https://www.vals.ai/benchmarks/gpqa"
 const MetricGPQADiamond = "GPQA Diamond"
 
 // valsGPQASlug is the benchmark slug the page must report for its numbers to
-// be accepted. See valsPage.Metadata.Benchmark/Slug for why this is checked.
+// be accepted. See valsBenchmark.Metadata for why this is checked.
 const valsGPQASlug = "gpqa"
 
 // FetchValsGPQA returns one row per tracked slug present in
-// benchmarkView.default.tasks.overall on the GPQA Diamond leaderboard. names
+// tasks.overall on the GPQA Diamond leaderboard. names
 // maps an OpenRouter slug to the exact model key vals.ai uses, e.g.
 // "anthropic/claude-opus-4-8"; matching is an exact map lookup and never a
 // guess, exactly as for every other source here.
@@ -49,19 +46,11 @@ const valsGPQASlug = "gpqa"
 // the benchmark slug the page reports about itself — because a second vals.ai
 // benchmark differs from this one only by a path segment.
 func FetchValsGPQA(ctx context.Context, c *httpcache.Client, names map[string]string) ([]ScoreRow, error) {
-	body, err := c.Get(ctx, ValsGPQAURL)
+	data, err := fetchValsBenchmark(ctx, c, ValsGPQAURL)
 	if err != nil {
-		return nil, fmt.Errorf("gpqa: fetch: %w", err)
+		return nil, fmt.Errorf("gpqa: %w", err)
 	}
-	plain, err := benchmarkProps(body)
-	if err != nil {
-		return nil, fmt.Errorf("gpqa: %s: %w", ValsGPQAURL, err)
-	}
-	var page valsPage
-	if err := json.Unmarshal(plain, &page); err != nil {
-		return nil, fmt.Errorf("gpqa: decode benchmarkView: %w", err)
-	}
-	meta := page.BenchmarkView.Default.Metadata
+	meta := data.Metadata
 	// Fail closed, never fall through: a page that is not GPQA Diamond is
 	// "no GPQA data this run" (the orchestrator then keeps the snapshot),
 	// which is strictly better than importing another benchmark's numbers
@@ -69,7 +58,7 @@ func FetchValsGPQA(ctx context.Context, c *httpcache.Client, names map[string]st
 	if meta.Slug != valsGPQASlug {
 		return nil, fmt.Errorf("gpqa: %s: page reports benchmark slug %q (%q), want %q — refusing to read another benchmark's numbers", ValsGPQAURL, meta.Slug, meta.Benchmark, valsGPQASlug)
 	}
-	overall, ok := page.BenchmarkView.Default.Tasks["overall"]
+	overall, ok := data.Tasks["overall"]
 	if !ok {
 		return nil, fmt.Errorf("gpqa: %s: tasks.overall is missing", ValsGPQAURL)
 	}

@@ -2775,3 +2775,40 @@ func TestTablePriceShowsNotAvailableWithoutTokenPricing(t *testing.T) {
 		})
 	}
 }
+
+func TestModelsWithoutTokenPriceNeverSortOrFilterAsZero(t *testing.T) {
+	models := func() []model.Model {
+		return []model.Model{
+			{Slug: "a/unpriced", NoPrice: true},
+			{Slug: "b/cheap", InPerM: 1, OutPerM: 2, MixedPrice: 1.25, Paid: true, HasPrice: true},
+			{Slug: "c/dear", InPerM: 5, OutPerM: 9, MixedPrice: 6, Paid: true, HasPrice: true},
+		}
+	}
+	for _, key := range []string{"input", "output", "price"} {
+		for name, reverse := range map[string]bool{"ascending": false, "reversed": true} {
+			t.Run(key+" "+name, func(t *testing.T) {
+				rows := models()
+
+				if err := sortTableModels(rows, key, reverse); err != nil {
+					t.Fatal(err)
+				}
+
+				if rows[2].Slug != "a/unpriced" {
+					t.Errorf("order = %s, %s, %s; want the unpriced model last", rows[0].Slug, rows[1].Slug, rows[2].Slug)
+				}
+			})
+		}
+	}
+	for _, filter := range []string{"input<=100", "output<=100"} {
+		t.Run(filter, func(t *testing.T) {
+			rows, err := filterTableModels(models(), []string{filter})
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) != 2 || rows[0].Slug != "b/cheap" || rows[1].Slug != "c/dear" {
+				t.Errorf("rows = %+v, want only the priced models", rows)
+			}
+		})
+	}
+}

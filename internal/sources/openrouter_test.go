@@ -275,3 +275,40 @@ func TestLookupPricesTellsFreeFromBilledOutsideTokens(t *testing.T) {
 		})
 	}
 }
+
+func TestLookupPricesGivesNoTokenPriceWhereThereIsNone(t *testing.T) {
+	cases := map[string]struct {
+		output, prompt, completion string
+		priced                     bool
+		in, out                    float64
+	}{
+		"router with variable price":  {output: "text", prompt: "-1", completion: "-1"},
+		"transcription per hour":      {output: "transcription", prompt: "0.36", completion: "0"},
+		"speech per second of output": {output: "speech", prompt: "0", completion: "0.0025"},
+		"transcription per token":     {output: "transcription", prompt: "0.0000025", completion: "0.00001", priced: true, in: 2.5, out: 10},
+		"speech per token":            {output: "speech", prompt: "0.000001", completion: "0.00002", priced: true, in: 1, out: 20},
+		"embeddings input only":       {output: "embeddings", prompt: "0.0000001", completion: "0", priced: true, in: 0.1},
+		"text input only":             {output: "text", prompt: "0.000001", completion: "0", priced: true, in: 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, `{"data": [{"id": "demo/model", "architecture": {"output_modalities": [%q]}, "pricing": {"prompt": %q, "completion": %q, "overrides": [{"min_prompt_tokens": 1000, "prompt": "-1", "completion": "-1"}]}}]}`, tc.output, tc.prompt, tc.completion)
+			}))
+			defer srv.Close()
+			old := CatalogURL
+			CatalogURL = srv.URL
+			t.Cleanup(func() { CatalogURL = old })
+
+			got, err := LookupPrices(context.Background(), httpcache.New(t.TempDir(), time.Hour), []string{"demo/model"})
+
+			if err != nil {
+				t.Fatalf("LookupPrices: %v", err)
+			}
+			price := got["demo/model"]
+			if price.HasPrice != tc.priced || price.Free || price.InPerM != tc.in || price.OutPerM != tc.out || price.HasOverride != tc.priced {
+				t.Errorf("price = %+v, want has_price=%v in=%v out=%v and an override only for a token price", price, tc.priced, tc.in, tc.out)
+			}
+		})
+	}
+}
