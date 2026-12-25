@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Future release changes will be documented here.
+
+## [1.25.1]
+
 - Vals SWE-bench and GPQA Diamond scores update again: vals.ai moved the leaderboard numbers out of the page into a JSON file that the page names, and they are read from there.
 - Arena scores update again. arena.ai refuses automated clients, so they now come from the dataset Arena publishes, [lmarena-ai/leaderboard-dataset](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) (CC BY 4.0, `text_style_control`, overall). `arena=` in `model-map.tsv` now takes the dataset's model name (for example `Claude Opus 5 (High)`): update the lines of a custom map.
 - Models with no price per token now show `n/a` instead of a nonsense amount: speech and transcription models priced per second or character (previously up to 360000.00 $/M) and routers such as `openrouter/auto` (previously negative). They sort after priced models in `input`, `output` and `price` order and do not match `input<=N` / `output<=N`. Price history recorded before this version keeps the old per-unit figures. Run `omt refresh` once.
@@ -178,9 +182,7 @@
 
 ## [Unreleased]
 
-- Vals SWE-bench and GPQA Diamond scores update again: vals.ai moved the leaderboard numbers out of the page into a JSON file that the page names, and they are read from there.
-- Arena scores update again. arena.ai refuses automated clients, so they now come from the dataset Arena publishes, [lmarena-ai/leaderboard-dataset](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) (CC BY 4.0, `text_style_control`, overall). `arena=` in `model-map.tsv` now takes the dataset's model name (for example `Claude Opus 5 (High)`): update the lines of a custom map.
-- Models with no price per token now show `n/a` instead of a nonsense amount: speech and transcription models priced per second or character (previously up to 360000.00 $/M) and routers such as `openrouter/auto` (previously negative). They sort after priced models in `input`, `output` and `price` order and do not match `input<=N` / `output<=N`. Price history recorded before this version keeps the old per-unit figures. Run `omt refresh` once.
+- Future release changes will be documented here.
 
 ## [1.16.11]
 
