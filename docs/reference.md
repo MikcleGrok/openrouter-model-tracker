@@ -93,7 +93,7 @@ test`. Для первой установки вместо reinstall испол�
 
 ```bash
 make sync-homebrew-formula
-brew install --formula --build-from-source "$(brew --repository)/Library/Taps/local/homebrew-tap/Formula/openrouter-devtap.rb"
+brew install --formula --build-from-source local/tap/openrouter-devtap
 ```
 
 Формула `openrouter-devtap` — `keg_only`: ничего из неё не линкуется в
@@ -136,7 +136,7 @@ Bash completion генерируется и устанавливается ав�
 ```bash
 brew install bash-completion@2
 make sync-homebrew-formula
-brew install --formula --build-from-source "$(brew --repository)/Library/Taps/local/homebrew-tap/Formula/openrouter-devtap.rb"
+brew install --formula --build-from-source local/tap/openrouter-devtap
 make homebrew-reinstall   # обновить бинарник и completion
 ```
 

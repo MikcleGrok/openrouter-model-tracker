@@ -332,7 +332,7 @@ sync-homebrew-formula:
 
 homebrew-reinstall: sync-homebrew-formula
 	@test -f "$(HOMEBREW_DEVTAP_FORMULA)" || { printf '%s\n' 'BLOCKED: local Homebrew dev-tap formula is missing' >&2; printf '%s\n' "DETAIL: expected $(HOMEBREW_DEVTAP_FORMULA); run make sync-homebrew-formula first" >&2; exit 1; }
-	brew reinstall --formula --build-from-source "$(HOMEBREW_DEVTAP_FORMULA)"
+	brew reinstall --formula --build-from-source "$(HOMEBREW_DEVTAP_REF)"
 	@cd $(ROOT) && ./scripts/sync-homebrew-formula.sh --check $(FORMULA_TAG)
 	@test -n "$(HOMEBREW_VERSION)" || { printf '%s\n' 'BLOCKED: an exact formula tag is required for installed-version verification' >&2; exit 1; }
 	@test "$$(brew list --versions $(HOMEBREW_DEVTAP_NAME))" = "$(HOMEBREW_DEVTAP_NAME) $(HOMEBREW_VERSION)" || { printf '%s\n' 'BLOCKED: installed Homebrew dev-tap version does not match the formula tag' >&2; exit 1; }

@@ -189,3 +189,10 @@ printf '%s\n' '--print renders to stdout without touching the filesystem: OK'
 "$SCRIPT" --help > /dev/null || fail '--help must exit 0'
 
 printf '%s\n' 'sync-homebrew-formula.sh offline checks passed'
+
+# --- Homebrew refuses a formula file path: reinstall goes by tap name ----
+make -n homebrew-reinstall FORMULA_TAG="$test_tag" > "$fixture_dir/reinstall-plan.out"
+grep -Fqx 'brew reinstall --formula --build-from-source "local/tap/openrouter-devtap"' "$fixture_dir/reinstall-plan.out" \
+  || fail 'homebrew-reinstall does not reinstall the dev-tap formula by its tap-qualified name'
+
+printf '%s\n' 'reinstall uses the tap-qualified formula name: OK'
