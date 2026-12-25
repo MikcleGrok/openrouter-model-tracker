@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sboborikin/openrouter-model-tracker/internal/model"
 	"github.com/sboborikin/openrouter-model-tracker/internal/refresh"
@@ -14,6 +15,7 @@ type SnapshotBuilder struct {
 	fetchedAt string
 	models    map[string]refresh.SnapshotEntry
 	catalog   []string
+	updatedAt string
 }
 
 func NewSnapshot() *SnapshotBuilder {
@@ -21,6 +23,12 @@ func NewSnapshot() *SnapshotBuilder {
 		"demo/high": {InPerM: 100, OutPerM: 100, Context: 128000, Score: &model.ScoreInfo{Value: 90, Unit: "%", VariantMeasured: "demo/high", IdentityStatus: model.IdentityExact}},
 		"demo/low":  {InPerM: 1, OutPerM: 1, Context: 128000, Score: &model.ScoreInfo{Value: 10, Unit: "%", VariantMeasured: "demo/low", IdentityStatus: model.IdentityExact}},
 	}}
+}
+
+// WithUpdatedAt dates the last successful refresh.
+func (b *SnapshotBuilder) WithUpdatedAt(value time.Time) *SnapshotBuilder {
+	b.updatedAt = value.UTC().Format(time.RFC3339)
+	return b
 }
 
 func (b *SnapshotBuilder) WithFetchedAt(value string) *SnapshotBuilder {
@@ -46,7 +54,7 @@ func (b *SnapshotBuilder) withCatalogModel(slug string, entry refresh.SnapshotEn
 
 func (b *SnapshotBuilder) Write(t *testing.T, path string) {
 	t.Helper()
-	body, err := json.Marshal(refresh.Snapshot{FetchedAt: b.fetchedAt, Models: b.models, CatalogSlugs: b.catalog})
+	body, err := json.Marshal(refresh.Snapshot{FetchedAt: b.fetchedAt, Models: b.models, CatalogSlugs: b.catalog, UpdatedAt: b.updatedAt})
 	if err != nil {
 		t.Fatal(err)
 	}

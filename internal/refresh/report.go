@@ -27,6 +27,8 @@ type Report struct {
 	ArenaOnly        []string
 	Warnings         []string
 	PriceChanges     []PriceChange
+	// CatalogUnavailable means the model list is the previous run's.
+	CatalogUnavailable bool
 }
 
 func vendorOf(slug string) string {

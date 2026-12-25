@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -190,24 +191,56 @@ func loadLocalModelsForSource(dataDir, source string) ([]model.Model, error) {
 	return model.ForScoreSource(models, source), nil
 }
 
-// ensureLocalSnapshot fetches live data once, the same way the tui's own
-// refresh hotkey does mid-session, when no local snapshot exists yet — so a
-// first run of table/tui never needs a separate "openrouter refresh" step.
+// ensureLocalSnapshot refreshes the same way the tui's own refresh hotkey does
+// when there is no local snapshot yet or it is older than the cache TTL, so
+// table/report/tui never keep listing yesterday's catalogue. Only a missing
+// snapshot makes a failure fatal: stale data beats no data.
 func ensureLocalSnapshot(ctx context.Context, out io.Writer, dataDir string, opts refresh.Options) error {
 	snapshotPath := refresh.SnapshotPath(dataDir)
-	if _, err := os.Stat(snapshotPath); err == nil {
-		return nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	_, err := os.Stat(snapshotPath)
+	missing := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !missing {
 		return fmt.Errorf("table: inspect local snapshot: %w", err)
+	}
+	if !missing && (opts.OutputPath == "" || !snapshotExpired(snapshotPath, opts)) {
+		return nil
 	}
 	if opts.OutputPath == "" {
 		return fmt.Errorf("table: no local snapshot yet and no --output/default_output configured to fetch one; run 'openrouter refresh' first")
 	}
-	fmt.Fprintln(out, "📡 Локальный снапшот отсутствует — выполняю первичный refresh...")
-	if _, err := refresh.Run(ctx, opts); err != nil {
+	if missing {
+		fmt.Fprintln(out, "📡 Локальный снапшот отсутствует — выполняю первичный refresh...")
+	} else {
+		fmt.Fprintln(out, "Local snapshot is older than the cache TTL, refreshing...")
+	}
+	report, err := refresh.Run(ctx, opts)
+	switch {
+	case err != nil && missing:
 		return fmt.Errorf("table: initial refresh failed: %w", err)
+	case err != nil:
+		fmt.Fprintf(out, "Refresh failed, showing the old snapshot: %v\n", err)
+	case report.CatalogUnavailable && !missing:
+		fmt.Fprintln(out, "Refresh could not fetch the catalogue, showing the old model list.")
 	}
 	return nil
+}
+
+// snapshotExpired leaves an unreadable snapshot to the loader, which reports it,
+// and a snapshot without updated_at alone: its age is unknown.
+func snapshotExpired(path string, opts refresh.Options) bool {
+	snapshot, err := refresh.LoadSnapshot(path)
+	if err != nil {
+		return false
+	}
+	updated, err := time.Parse(time.RFC3339, snapshot.UpdatedAt)
+	if err != nil {
+		return false
+	}
+	ttl := opts.CacheTTL
+	if !opts.CacheTTLSet && ttl <= 0 {
+		ttl = config.DefaultCacheTTL
+	}
+	return time.Since(updated) >= ttl
 }
 
 func snapshotFallbackIdentity(entry refresh.SnapshotEntry) string {

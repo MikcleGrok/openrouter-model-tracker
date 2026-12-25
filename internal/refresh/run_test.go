@@ -209,6 +209,35 @@ func TestLiveDepsForceRefreshReachesHTTPClient(t *testing.T) {
 	}
 }
 
+func TestLiveDepsRefreshSeesNewModelsAndPricesWithinTheCacheTTL(t *testing.T) {
+	body := `{"data":[{"id":"demo/old","pricing":{"prompt":"0.000001","completion":"0.000001"}}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	oldURL := sources.CatalogURL
+	sources.CatalogURL = srv.URL
+	defer func() { sources.CatalogURL = oldURL }()
+	d := liveDeps(Options{DataDir: t.TempDir(), CacheTTL: time.Hour})
+	if _, err := d.catalog(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	body = `{"data":[{"id":"demo/old","pricing":{"prompt":"0.000002","completion":"0.000001"}},{"id":"demo/new"}]}`
+
+	slugs, err := d.catalog(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	prices, err := d.prices(context.Background(), slugs)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !prices["demo/new"].Found || prices["demo/old"].InPerM != 2 {
+		t.Fatalf("prices after refresh = %+v, want the new model and the new price", prices)
+	}
+}
+
 func TestRunKeepsCatalogOnlyModelVisibleWithoutBenchmarkIdentity(t *testing.T) {
 	dir := newDataDir(t)
 	d := okDeps()
