@@ -4,6 +4,12 @@
 
 - Future release changes will be documented here.
 
+## [1.25.0]
+
+- Show every model OpenRouter offers: the catalogue is now requested with `output_modalities=all` (image, audio, video, embeddings, rerank and other non-text models were missing), and the default filter is empty instead of `availability:paid`, so free models are listed too. A `default_filter: availability:paid` left in `config.yaml` by `init` is treated as empty; use `paid` to keep the paid-only view. Run `omt refresh` once to pick up the new models.
+- Models with zero token prices that are billed per image or request, or that produce no text, are no longer reported as free.
+- New models and price changes are no longer held back by caching: every refresh fetches the OpenRouter catalogue from the network, and `table`, `tui` and `report` refresh a snapshot older than `cache.ttl` before showing it.
+
 ## [1.24.0]
 
 - Add 37 `model-map.tsv` tier mappings: 5 opus (`anthropic/claude-opus-5.5`, `anthropic/claude-opus-4.5`, `anthropic/claude-opus-4.1`, `openai/gpt-6-astra-pro`, `google/gemini-4-argon`), 20 sonnet (`anthropic/claude-sonnet-5.5`, `openai/gpt-6-sol`, `openai/gpt-6-sol-pro`, `openai/gpt-6.1-sol`, `openai/gpt-6.1-sol-pro`, `openai/gpt-6.1-terra`, `openai/gpt-6.1-terra-pro`, `moonshotai/kimi-k3.1-pro`, `x-ai/grok-4.7`, `qwen/qwen3.8-max-prime`, `qwen/qwen3.8-2.4t-a95b`, `deepseek/deepseek-v4-pro-0813`, `z-ai/glm-5.3-prime`, `mistralai/mistral-large-4-0`, `meta/muse-wonder`, `meta/muse-spark-1.2`, `meta/muse-spark-1.3`, `meta/muse-spark-open`, `xiaomi/mimo-v2.6-pro`, `xiaomi/mimo-v2.6-pro-ultraspeed`), and 12 haiku (`openai/gpt-6-luna`, `openai/gpt-6-luna-pro`, `qwen/qwen3.8-27b`, `qwen/qwen3.8-flash`, `qwen/qwen3.8-omni-flash`, `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1017`, `z-ai/glm-5.3-flashx`, `minimax/minimax-m3.1-flash`, `mistralai/devstral-2512`, `meta/muse-glimmer-30b`, `nvidia/nemotron-3.5-lightning`).

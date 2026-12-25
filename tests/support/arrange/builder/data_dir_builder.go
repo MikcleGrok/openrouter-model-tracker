@@ -9,10 +9,16 @@ import (
 type DataDirBuilder struct {
 	modelMap string
 	notes    string
+	snapshot *SnapshotBuilder
 }
 
 func NewDataDir() *DataDirBuilder {
-	return &DataDirBuilder{modelMap: "demo/high\ttier=sonnet\ndemo/low\ttier=haiku\n", notes: "models:\n  demo/high:\n    display: Demo High\n    task_fit: [implement, test]\n  demo/low:\n    display: Demo Low\n"}
+	return &DataDirBuilder{modelMap: "demo/high\ttier=sonnet\ndemo/low\ttier=haiku\n", notes: "models:\n  demo/high:\n    display: Demo High\n    task_fit: [implement, test]\n  demo/low:\n    display: Demo Low\n", snapshot: NewSnapshot()}
+}
+
+func (b *DataDirBuilder) WithSnapshot(snapshot *SnapshotBuilder) *DataDirBuilder {
+	b.snapshot = snapshot
+	return b
 }
 
 func (b *DataDirBuilder) Write(t *testing.T, root string) {
@@ -25,5 +31,5 @@ func (b *DataDirBuilder) Write(t *testing.T, root string) {
 			t.Fatal(err)
 		}
 	}
-	NewSnapshot().Write(t, filepath.Join(root, "model-snapshot.json"))
+	b.snapshot.Write(t, filepath.Join(root, "model-snapshot.json"))
 }

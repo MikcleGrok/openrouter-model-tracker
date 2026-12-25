@@ -85,12 +85,15 @@ func liveDeps(opts Options) deps {
 		timeout = 30 * time.Second
 	}
 	c := httpcache.NewWithTimeout(filepath.Join(cacheDir, "http"), ttl, timeout).WithOptions(httpcache.Options{Force: opts.ForceRefresh})
+	// The catalogue is what says which models exist, so a refresh never takes it
+	// from the TTL cache; prices then reads the entry this fetch just wrote.
+	catalogClient := c.WithOptions(httpcache.Options{Force: true})
 	return deps{
 		prices: func(ctx context.Context, slugs []string) (map[string]sources.PriceInfo, error) {
 			return sources.LookupPrices(ctx, c, slugs)
 		},
 		catalog: func(ctx context.Context) ([]string, error) {
-			return sources.CatalogSlugs(ctx, c)
+			return sources.CatalogSlugs(ctx, catalogClient)
 		},
 		// Order is priority *within one family*: the first source of a
 		// family with a row for a slug wins, and two numbers are never
@@ -348,6 +351,7 @@ func run(ctx context.Context, opts Options, d deps) (Report, error) {
 	liveScores, liveArenaScores = model.SelectedScoreRows(entries, prices, liveScores, liveArenaScores)
 	report := BuildReport(reportEntries, catalog, prices, pricesOK, models)
 	report.PriceChanges = priceChanges(history, prices, pricesOK)
+	report.CatalogUnavailable = !catalogOK
 	if catalogOK && len(snap.CatalogSlugs) > 0 {
 		report.CatalogAdded, report.CatalogRemoved = catalogDelta(snap.CatalogSlugs, catalog)
 	}
@@ -418,7 +422,12 @@ func run(ctx context.Context, opts Options, d deps) (Report, error) {
 		return report, err
 	}
 	newSnapshot := NewSnapshotWithPrices(models, prices, today)
-	newSnapshot.UpdatedAt = d.now().UTC().Format(time.RFC3339)
+	// Without the catalogue the model list did not get any newer: keeping the old
+	// stamp makes the next reader try again instead of trusting it for a TTL.
+	newSnapshot.UpdatedAt = snap.UpdatedAt
+	if catalogOK {
+		newSnapshot.UpdatedAt = d.now().UTC().Format(time.RFC3339)
+	}
 	newSnapshot.Freshness = snap.Freshness
 	setFreshness := func(url string, succeeded bool) string {
 		if !succeeded {
@@ -427,7 +436,7 @@ func run(ctx context.Context, opts Options, d deps) (Report, error) {
 		fetchedAt := formatFetchedAt(d.networkFetchedAt(url))
 		return fetchedAt
 	}
-	openRouterFetchedAt := setFreshness(sources.CatalogURL, catalogOK || pricesOK)
+	openRouterFetchedAt := setFreshness(sources.CatalogRequestURL(), catalogOK || pricesOK)
 	valsFetchedAt := setFreshness(sources.ValsSWEBenchURL, sourceOK["vals"])
 	swebenchFetchedAt := setFreshness(sources.SWEBenchURL, sourceOK["swebench"])
 	arenaFetchedAt := setFreshness(sources.ArenaURL, sourceOK["arena"])

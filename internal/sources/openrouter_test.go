@@ -2,6 +2,7 @@ package sources
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -216,5 +217,61 @@ func TestFetchCatalogFailsLoudlyOnGarbage(t *testing.T) {
 
 	if _, err := CatalogSlugs(context.Background(), httpcache.New(t.TempDir(), time.Hour)); err == nil {
 		t.Fatal("CatalogSlugs returned nil error on an empty catalogue, want an error so the orchestrator falls back to the snapshot")
+	}
+}
+
+func TestCatalogSlugsAsksForEveryOutputModality(t *testing.T) {
+	var asked string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.Query().Get("output_modalities")
+		w.Write([]byte(`{"data": [{"id": "demo/model"}]}`))
+	}))
+	defer srv.Close()
+	old := CatalogURL
+	CatalogURL = srv.URL
+	t.Cleanup(func() { CatalogURL = old })
+
+	if _, err := CatalogSlugs(context.Background(), httpcache.New(t.TempDir(), time.Hour)); err != nil {
+		t.Fatalf("CatalogSlugs: %v", err)
+	}
+
+	if asked != "all" {
+		t.Errorf("output_modalities = %q, want all", asked)
+	}
+}
+
+func TestLookupPricesTellsFreeFromBilledOutsideTokens(t *testing.T) {
+	cases := map[string]struct {
+		id, modality, extraPricing string
+		free                       bool
+	}{
+		"text with zero token prices":        {id: "demo/text", modality: "text", free: true},
+		"image and text with zero prices":    {id: "demo/multi", modality: `image", "text`, free: true},
+		"zero surcharge":                     {id: "demo/zero", modality: "text", extraPricing: `, "request": "0"`, free: true},
+		"free variant of a non-text model":   {id: "demo/embed:free", modality: "embeddings", free: true},
+		"video priced outside the catalogue": {id: "demo/video", modality: "video"},
+		"charged per request":                {id: "demo/rerank", modality: "text", extraPricing: `, "request": "0.001"`},
+		"charged per input image":            {id: "demo/vision", modality: "text", extraPricing: `, "image": "0.002"`},
+		"charged per output image":           {id: "demo/draw", modality: "text", extraPricing: `, "image_output": "0.00003"`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, `{"data": [{"id": %q, "architecture": {"output_modalities": ["%s"]}, "pricing": {"prompt": "0", "completion": "0"%s}}]}`, tc.id, tc.modality, tc.extraPricing)
+			}))
+			defer srv.Close()
+			old := CatalogURL
+			CatalogURL = srv.URL
+			t.Cleanup(func() { CatalogURL = old })
+
+			got, err := LookupPrices(context.Background(), httpcache.New(t.TempDir(), time.Hour), []string{tc.id})
+
+			if err != nil {
+				t.Fatalf("LookupPrices: %v", err)
+			}
+			if price := got[tc.id]; !price.Found || price.Free != tc.free || price.HasPrice != tc.free {
+				t.Errorf("price = %+v, want found with free and has_price = %v", price, tc.free)
+			}
+		})
 	}
 }

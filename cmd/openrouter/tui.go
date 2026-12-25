@@ -107,7 +107,6 @@ type tuiRefreshMsg struct {
 	icons                 config.IconConfig
 	iconsSet              bool
 	filterFormExplicit    bool
-	filterDefaulted       bool
 	layout                string
 	topN                  int
 	err                   error
@@ -172,7 +171,6 @@ type tuiModel struct {
 	filter                string
 	filterExplicit        bool
 	filterFormExplicit    bool
-	filterDefaulted       bool
 	lastNote              bool
 	status, err           string
 	freshness             tuiFreshness
@@ -319,7 +317,6 @@ func runTUIWithRankingConfigCompiled(ctx context.Context, out io.Writer, dataDir
 			m.lang = "ru"
 		}
 		m.filterFormExplicit = true
-		m.filterDefaulted = !filterExplicit && (!cfg.TUIFilterSet || isLegacyTUIFilter(cfg.TUIFilter))
 		m = m.withFeedbackClient(cfg.Feedback)
 		m.rebuild()
 	}
@@ -511,17 +508,9 @@ func (m *tuiModel) buildVisible() ([]model.Model, int, error) {
 	}
 	separator := -1
 	if m.layout == "top-paid-free" {
-		paidFilters, freeFilters := make([]string, 0), make([]string, 0)
-		for _, raw := range splitFilter(m.filter) {
-			trimmed := strings.TrimSpace(raw)
-			if m.filterDefaulted && strings.EqualFold(trimmed, "availability:paid") {
-				continue
-			}
-			paidFilters = append(paidFilters, raw)
-			freeFilters = append(freeFilters, raw)
-		}
-		paidBase, err := filterTableModels(append([]model.Model(nil), m.models...), paidFilters)
-		freeBase, freeErr := filterTableModels(append([]model.Model(nil), m.models...), freeFilters)
+		filters := splitFilter(m.filter)
+		paidBase, err := filterTableModels(append([]model.Model(nil), m.models...), filters)
+		freeBase, freeErr := filterTableModels(append([]model.Model(nil), m.models...), filters)
 		if err != nil {
 			return nil, -1, err
 		}
@@ -593,7 +582,7 @@ func tuiTick(d time.Duration) tea.Cmd { return func() tea.Msg { time.Sleep(d); r
 func (m tuiModel) refreshCmd() tea.Cmd {
 	generation, scoreSourceGeneration, opts, dir, source := m.generation, m.scoreSourceGeneration, m.refreshOpts, m.dataDir, m.scoreSource
 	return func() tea.Msg {
-		filter, filterFormExplicit, filterDefaulted := m.filter, m.filterFormExplicit, m.filterDefaulted
+		filter, filterFormExplicit := m.filter, m.filterFormExplicit
 		filterSteps := m.filterSteps
 		keymap := m.keymap
 		nameWidth := m.nameWidth
@@ -623,7 +612,6 @@ func (m tuiModel) refreshCmd() tea.Cmd {
 				topN = cfg.TUI.TopN
 			}
 			filterFormExplicit = true
-			filterDefaulted = !m.filterExplicit && (!cfg.TUIFilterSet || isLegacyTUIFilter(cfg.TUIFilter))
 			if !m.filterExplicit {
 				filter = resolveTUIFilter("", false, cfg.TUIFilter, cfg.TUIFilterSet, cfg.DefaultFilter)
 			}
@@ -647,7 +635,7 @@ func (m tuiModel) refreshCmd() tea.Cmd {
 				freshness = loadTUIFreshness(dir, rows, history)
 			}
 		}
-		return tuiRefreshMsg{generation: generation, scoreSourceGeneration: scoreSourceGeneration, models: rows, freshness: freshness, filter: filter, filterSteps: filterSteps, keymap: keymap, nameWidth: nameWidth, iconGap: iconGap, iconGaps: iconGaps, iconGapSet: iconGapSet, icons: icons, iconsSet: iconsSet, filterFormExplicit: filterFormExplicit, filterDefaulted: filterDefaulted, layout: layout, topN: topN, err: err}
+		return tuiRefreshMsg{generation: generation, scoreSourceGeneration: scoreSourceGeneration, models: rows, freshness: freshness, filter: filter, filterSteps: filterSteps, keymap: keymap, nameWidth: nameWidth, iconGap: iconGap, iconGaps: iconGaps, iconGapSet: iconGapSet, icons: icons, iconsSet: iconsSet, filterFormExplicit: filterFormExplicit, layout: layout, topN: topN, err: err}
 	}
 }
 
@@ -882,7 +870,6 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.keymap = msg.keymap
 		}
 		m.filterFormExplicit = msg.filterFormExplicit
-		m.filterDefaulted = msg.filterDefaulted
 		if !m.filterExplicit {
 			m.filter = msg.filter
 		}
@@ -1447,7 +1434,6 @@ func (m *tuiModel) cycleAvailabilityDir(dir int) {
 	}
 	m.filter = strings.Join(parts, ",")
 	m.filterFormExplicit = true
-	m.filterDefaulted = false
 }
 
 func (m *tuiModel) persistLayout() {
@@ -1467,7 +1453,7 @@ func (m *tuiModel) persistLayout() {
 // live session and its own config.yaml can never disagree with each
 // other, and there is no CLI flag for language whose precedence a
 // mid-session reload would need to protect (unlike TUIFilter's
-// filterExplicit/filterDefaulted machinery). See the key() call site for
+// filterExplicit machinery). See the key() call site for
 // why this is checked from every overlay, not just the main list.
 func (m *tuiModel) toggleLanguage() {
 	if m.lang == "ru" {
@@ -1768,7 +1754,6 @@ func (m tuiModel) applyFilterDraft() (tuiModel, tea.Cmd) {
 	}
 	m.filter, m.err, m.overlay = candidate, "", ""
 	m.filterFormExplicit = true
-	m.filterDefaulted = false
 	m.status = m.t("filter: ") + m.filterStatusValue(candidate)
 	if m.configPath != "" {
 		if err := config.SaveTUIFilter(m.configPath, candidate); err != nil {
@@ -5507,9 +5492,9 @@ func tuiCellWithIconsAndGaps(m model.Model, col tuiColumn, _ bool, scoreSource s
 	case colContext:
 		value = pricing.FormatContext(m.Context)
 	case colInput:
-		value = pricing.FormatPrice(m.InPerM)
+		value = tablePrice(m, m.InPerM)
 	case colOutput:
-		value = pricing.FormatPrice(m.OutPerM)
+		value = tablePrice(m, m.OutPerM)
 	case colTask:
 		value = tableTaskFit(m, "short")
 	case colNote:
