@@ -1051,7 +1051,7 @@ func renderTableModeWithIconsAndNameWidthAndGaps(models []model.Model, width int
 			identity = modelIdentityWithIconsAndGaps(m, icons, iconGaps, iconGap)
 		}
 		last := tableTaskFit(m, columnMode)
-		values := []string{identity, tableClaudeForSource(m, scoreSource), tableStatus(m), m.QualityPriceLabel, pricing.FormatContext(m.Context), pricing.FormatPrice(m.InPerM), pricing.FormatPrice(m.OutPerM), last}
+		values := []string{identity, tableClaudeForSource(m, scoreSource), tableStatus(m), m.QualityPriceLabel, pricing.FormatContext(m.Context), tablePrice(m, m.InPerM), tablePrice(m, m.OutPerM), last}
 		for i := range values {
 			values[i] = plainTableText(values[i])
 		}
@@ -1167,4 +1167,12 @@ func max(left, right int) int {
 		return left
 	}
 	return right
+}
+
+// tablePrice keeps a model without per-token pricing from reading as $0.
+func tablePrice(m model.Model, perMillion float64) string {
+	if m.NoPrice {
+		return "n/a"
+	}
+	return pricing.FormatPrice(perMillion)
 }

@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- Future release changes will be documented here.
+- Show every model OpenRouter offers: the catalogue is now requested with `output_modalities=all` (image, audio, video, embeddings, rerank and other non-text models were missing), and the default filter is empty instead of `availability:paid`, so free models are listed too. A `default_filter: availability:paid` left in `config.yaml` by `init` is treated as empty; use `paid` to keep the paid-only view. Run `omt refresh` once to pick up the new models.
+- Models with zero token prices that are billed per image or request, or that produce no text, are no longer reported as free.
 
 ## [1.24.0]
 

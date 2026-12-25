@@ -427,7 +427,7 @@ func run(ctx context.Context, opts Options, d deps) (Report, error) {
 		fetchedAt := formatFetchedAt(d.networkFetchedAt(url))
 		return fetchedAt
 	}
-	openRouterFetchedAt := setFreshness(sources.CatalogURL, catalogOK || pricesOK)
+	openRouterFetchedAt := setFreshness(sources.CatalogRequestURL(), catalogOK || pricesOK)
 	valsFetchedAt := setFreshness(sources.ValsSWEBenchURL, sourceOK["vals"])
 	swebenchFetchedAt := setFreshness(sources.SWEBenchURL, sourceOK["swebench"])
 	arenaFetchedAt := setFreshness(sources.ArenaURL, sourceOK["arena"])

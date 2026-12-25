@@ -9,6 +9,7 @@ import (
 
 	"github.com/sboborikin/openrouter-model-tracker/tests/support/act"
 	"github.com/sboborikin/openrouter-model-tracker/tests/support/arrange"
+	"github.com/sboborikin/openrouter-model-tracker/tests/support/arrange/builder"
 	"github.com/sboborikin/openrouter-model-tracker/tests/support/assert"
 )
 
@@ -140,4 +141,19 @@ func TestE2E_InvalidCommandWritesErrorToStderr(t *testing.T) {
 	t.Parallel()
 	result := act.Run(t, binary(t), "not-a-command")
 	assert.Failure(t, result, "unknown command")
+}
+
+func TestE2E_TableShowsFreeAndUnmappedModelsByDefault(t *testing.T) {
+	t.Parallel()
+	free, unmapped := arrange.UniqueID(t, "free"), arrange.UniqueID(t, "unmapped")
+	dataDir := t.TempDir()
+	builder.NewDataDir().
+		WithSnapshot(builder.NewSnapshot().WithFreeModel(free).WithPaidModel(unmapped)).
+		Write(t, dataDir)
+	config := arrange.ConfigWithoutDefaultFilter(t, dataDir)
+
+	result := act.Run(t, binary(t), "table", "--config", config, "--no-pager", "--slug")
+
+	assert.Success(t, result)
+	assert.TableRows(t, result.Stdout, assert.TableExpected{Rows: []string{"demo/high", "demo/low", free, unmapped}})
 }

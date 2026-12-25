@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/sboborikin/openrouter-model-tracker/internal/httpcache"
 )
@@ -18,6 +20,10 @@ import (
 // CatalogURL is the public OpenRouter catalogue endpoint. It needs no auth.
 // It is a var rather than a const so tests can point it at an httptest server.
 var CatalogURL = "https://openrouter.ai/api/v1/models"
+
+// CatalogRequestURL is the URL actually fetched (and cached): the endpoint
+// lists text-output models only unless every output modality is asked for.
+func CatalogRequestURL() string { return CatalogURL + "?output_modalities=all" }
 
 // PriceInfo is one model's entry in the OpenRouter catalogue.
 type PriceInfo struct {
@@ -91,9 +97,16 @@ type catalogModel struct {
 	Reasoning      string `json:"reasoning_effort"`
 	Configuration  string `json:"configuration"`
 	ContextLength  int    `json:"context_length"`
-	Pricing        struct {
+	Architecture   struct {
+		OutputModalities []string `json:"output_modalities"`
+	} `json:"architecture"`
+	Pricing struct {
 		Prompt     string `json:"prompt"`
 		Completion string `json:"completion"`
+		// Image, ImageOutput and Request are non-token charges.
+		Image       string `json:"image"`
+		ImageOutput string `json:"image_output"`
+		Request     string `json:"request"`
 		// Overrides is the long-context pricing tier: alternate prompt/
 		// completion prices that kick in once the request's prompt exceeds
 		// MinPromptTokens. Not every model has one. Cache-price fields
@@ -108,7 +121,7 @@ type catalogModel struct {
 }
 
 func fetchCatalog(ctx context.Context, c *httpcache.Client) ([]catalogModel, error) {
-	body, err := c.Get(ctx, CatalogURL)
+	body, err := c.Get(ctx, CatalogRequestURL())
 	if err != nil {
 		return nil, fmt.Errorf("openrouter: fetch catalogue: %w", err)
 	}
@@ -134,6 +147,23 @@ func perMillion(s string) (float64, error) {
 		return 0, err
 	}
 	return math.Round(v*1e6*10000) / 10000, nil
+}
+
+// billedOutsideTokens reports whether zero token prices say nothing about the
+// real cost: the model charges per image or request, or it produces no text at
+// all (video, speech, ...) and the catalogue carries no price for that unit. A
+// ":free" variant is free by the catalogue's own naming.
+func (m catalogModel) billedOutsideTokens() bool {
+	if strings.HasSuffix(m.ID, ":free") {
+		return false
+	}
+	for _, price := range []string{m.Pricing.Image, m.Pricing.ImageOutput, m.Pricing.Request} {
+		if price != "" && price != "0" {
+			return true
+		}
+	}
+	modalities := m.Architecture.OutputModalities
+	return len(modalities) > 0 && !slices.Contains(modalities, "text")
 }
 
 // LookupPrices returns one PriceInfo per requested slug. A slug missing from
@@ -181,6 +211,9 @@ func LookupPrices(ctx context.Context, c *httpcache.Client, slugs []string) (map
 			ModelVariant:   m.ModelVariant,
 			Reasoning:      m.Reasoning,
 			Configuration:  m.Configuration,
+		}
+		if info.Free && m.billedOutsideTokens() {
+			info.Free, info.HasPrice = false, false
 		}
 		for _, ov := range m.Pricing.Overrides {
 			// A zero/absent threshold is not a usable long-context tier —

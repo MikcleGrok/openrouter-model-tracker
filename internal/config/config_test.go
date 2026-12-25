@@ -1144,3 +1144,29 @@ func TestFeedbackRejectsUnknownFields(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadDefaultFilterHidesNothingUnlessTheUserChoseIt(t *testing.T) {
+	cases := map[string]struct{ body, want string }{
+		"no default_filter":           {body: "data_dir: .\n", want: DefaultFilter},
+		"written by an older init":    {body: "default_filter: availability:paid\n", want: DefaultFilter},
+		"paid chosen by the user":     {body: "default_filter: paid\n", want: "paid"},
+		"paid within a custom filter": {body: "default_filter: quality>=90,availability:paid\n", want: "quality>=90,availability:paid"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := Load(path)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.DefaultFilter != tc.want {
+				t.Errorf("DefaultFilter = %q, want %q", got.DefaultFilter, tc.want)
+			}
+		})
+	}
+}

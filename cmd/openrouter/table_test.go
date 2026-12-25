@@ -933,15 +933,15 @@ func TestFilterTableModelsQualityPriceAndAvailabilityPredicates(t *testing.T) {
 	}
 }
 
-func TestDefaultPaidFilterKeepsUnscoredCatalogModelsAndExplicitMetricsFilterThem(t *testing.T) {
+func TestDefaultFilterKeepsEveryCatalogModelAndExplicitMetricsFilterThem(t *testing.T) {
 	models := []model.Model{
 		{Slug: "anthropic/claude-sonnet-4", Paid: true},
 		{Slug: "anthropic/claude-opus-4", Paid: true},
 		{Slug: "openai/gpt-free", Free: true},
 	}
 	got, err := filterTableModels(models, []string{config.DefaultFilter})
-	if err != nil || len(got) != 2 || got[0].Slug != "anthropic/claude-sonnet-4" || got[1].Slug != "anthropic/claude-opus-4" {
-		t.Fatalf("default filter = %+v, err %v; want both paid unscored Claude rows", got, err)
+	if err != nil || len(got) != len(models) {
+		t.Fatalf("default filter = %+v, err %v; want every unscored row, free included", got, err)
 	}
 	for _, filter := range []string{"quality>=75", "has-q/p"} {
 		got, err = filterTableModels(models, []string{filter})
@@ -2756,5 +2756,22 @@ func TestLoadLocalModelsForSourceRestoresTheGeneralColumn(t *testing.T) {
 	swe := byslug["demo/swe"]
 	if swe.Score != nil {
 		t.Errorf("demo/swe projected Score = %+v, want nothing: it has no GPQA row and its SWE-bench number belongs to another view", swe.Score)
+	}
+}
+
+func TestTablePriceShowsNotAvailableWithoutTokenPricing(t *testing.T) {
+	cases := map[string]struct {
+		model model.Model
+		want  string
+	}{
+		"billed outside tokens": {model: model.Model{NoPrice: true}, want: "n/a"},
+		"free":                  {model: model.Model{Free: true}, want: "0.00"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := tablePrice(tc.model, tc.model.InPerM); got != tc.want {
+				t.Errorf("tablePrice = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
